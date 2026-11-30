@@ -285,5 +285,37 @@ export const cardInstallmentSchema = z.object({
   paidInstallmentNumbers: z.array(z.number()).optional().nullable(),
 });
 
+export const propertyCalendarEventSchema = z.object({
+  propertyId: z.string().uuid('Invalid property or asset ID'),
+  dates: z
+    .array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format (YYYY-MM-DD)'))
+    .min(1, 'Please select at least one date'),
+  eventType: z.enum(['coding', 'maintenance']),
+  note: z.string().max(300, 'Note must be 300 characters or fewer').optional().nullable(),
+});
+
+export const uploadLinkSettingsSchema = z.object({
+  propertyId: z.string().uuid('Invalid property or asset ID'),
+  label: z.string().max(120, 'Label must be 120 characters or fewer').optional().nullable(),
+  isActive: z.boolean().default(true),
+  staleThresholdHours: z.coerce
+    .number()
+    .int()
+    .min(1, 'Minimum threshold is 1 hour')
+    .max(720, 'Maximum threshold is 720 hours (30 days)')
+    .default(48),
+});
+
+export const verifyRemittanceSchema = z.object({
+  remittanceId: z.string().uuid('Invalid remittance ID'),
+  decision: z.enum(['verify', 'reject']),
+  amount: z.coerce.number().positive('Amount must be greater than zero').optional(),
+  coveredDates: z
+    .array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date format (YYYY-MM-DD)'))
+    .min(1)
+    .optional(),
+  operatorNote: z.string().max(300, 'Note must be 300 characters or fewer').optional().nullable(),
+});
+
 
 

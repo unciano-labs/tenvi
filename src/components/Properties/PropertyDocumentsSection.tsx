@@ -47,8 +47,46 @@ export function PropertyDocumentsSection({
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDoc, setEditingDoc] = useState<PropertyDocument | null>(null);
-  const [isDeletingId, setIsDeletingId] = useState<string | null>(null);
+  const [pendingDeletedIds, setPendingDeletedIds] = useState<string[]>([]);
+  const [optimisticDocPatches, setOptimisticDocPatches] = useState<
+    Record<string, { patch: Partial<PropertyDocument>; committed: boolean }>
+  >({});
+  const [optimisticAddedDocs, setOptimisticAddedDocs] = useState<Array<PropertyDocument & { _committed?: boolean }>>([]);
   const [isSendingAlertId, setIsSendingAlertId] = useState<string | null>(null);
+
+  const visibleDocuments = React.useMemo(() => {
+    const base = documents
+      .filter((d) => !pendingDeletedIds.includes(d.id))
+      .map((d) =>
+        optimisticDocPatches[d.id]
+          ? { ...d, ...optimisticDocPatches[d.id].patch }
+          : d
+      );
+    const extras = optimisticAddedDocs.filter((d) => !pendingDeletedIds.includes(d.id));
+    return [...extras, ...base];
+  }, [documents, pendingDeletedIds, optimisticDocPatches, optimisticAddedDocs]);
+
+  // Prune settled optimistic overlays once RSC props refresh
+  React.useEffect(() => {
+    const activeIds = new Set(documents.map((d) => d.id));
+    setPendingDeletedIds((prev) => {
+      const next = prev.filter((id) => activeIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+    setOptimisticAddedDocs((prev) => prev.filter((d) => !d._committed));
+    setOptimisticDocPatches((prev) => {
+      let changed = false;
+      const next: typeof prev = {};
+      for (const [id, entry] of Object.entries(prev)) {
+        if (!entry.committed) {
+          next[id] = entry;
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [documents]);
 
   // Stats calculation
   const stats = React.useMemo(() => {
@@ -56,7 +94,7 @@ export function PropertyDocumentsSection({
     let expiringSoon = 0;
     let valid = 0;
 
-    for (const doc of documents) {
+    for (const doc of visibleDocuments) {
       if (!doc.expiry_date) {
         valid++;
         continue;
@@ -72,12 +110,12 @@ export function PropertyDocumentsSection({
     }
 
     return {
-      total: documents.length,
+      total: visibleDocuments.length,
       expired,
       expiringSoon,
       valid,
     };
-  }, [documents]);
+  }, [visibleDocuments]);
 
   const handleOpenAdd = () => {
     setEditingDoc(null);
@@ -99,16 +137,24 @@ export function PropertyDocumentsSection({
 
     if (!confirmed) return;
 
-    setIsDeletingId(doc.id);
-    const res = await deletePropertyDocumentAction(doc.id);
-    setIsDeletingId(null);
+    // Immediately remove from display, then delete in background
+    setPendingDeletedIds((prev) => (prev.includes(doc.id) ? prev : [...prev, doc.id]));
+    toast.success('Document removed.');
 
-    if (res?.error) {
-      toast.error(res.error);
-    } else {
-      toast.success('Document removed successfully');
-      router.refresh();
-    }
+    void (async () => {
+      try {
+        const res = await deletePropertyDocumentAction(doc.id);
+        if (res?.error) {
+          setPendingDeletedIds((prev) => prev.filter((id) => id !== doc.id));
+          toast.error(res.error);
+        } else {
+          router.refresh();
+        }
+      } catch (err: any) {
+        setPendingDeletedIds((prev) => prev.filter((id) => id !== doc.id));
+        toast.error(err?.message || 'Failed to delete document. Restored.');
+      }
+    })();
   };
 
   const handleSendTestAlert = async (doc: PropertyDocument) => {
@@ -152,7 +198,7 @@ export function PropertyDocumentsSection({
           <div className="flex items-center gap-2">
             <h3 className="text-lg font-bold text-foreground">Documents & Compliance Vault</h3>
             <Badge variant="neutral">
-              {documents.length}
+              {visibleDocuments.length}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
@@ -171,7 +217,7 @@ export function PropertyDocumentsSection({
       </div>
 
       {/* Summary Pills */}
-      {documents.length > 0 && (
+      {visibleDocuments.length > 0 && (
         <div className="grid grid-cols-2 @xl/main:grid-cols-4 gap-3">
           <div className="p-3.5 rounded-2xl bg-muted/60 flex items-center justify-between">
             <div>
@@ -216,7 +262,7 @@ export function PropertyDocumentsSection({
       )}
 
       {/* Documents Grid / List */}
-      {documents.length === 0 ? (
+      {visibleDocuments.length === 0 ? (
         <div className="rounded-2xl p-8 text-center space-y-4 bg-muted/40">
           <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary mx-auto flex items-center justify-center">
             <FileCheck className="w-6 h-6" />
@@ -240,7 +286,7 @@ export function PropertyDocumentsSection({
         </div>
       ) : (
         <div className="grid grid-cols-1 @2xl/main:grid-cols-2 gap-4">
-          {documents.map((doc) => {
+          {visibleDocuments.map((doc) => {
             const expiryStatus = calculateDocumentExpiryStatus(
               doc.expiry_date,
               doc.notify_before_days
@@ -396,15 +442,10 @@ export function PropertyDocumentsSection({
                     </button>
                     <button
                       onClick={() => handleDelete(doc)}
-                      disabled={isDeletingId === doc.id}
-                      className="p-1.5 rounded-xl text-muted-foreground hover:text-destructive hover:bg-danger-soft transition-colors cursor-pointer disabled:opacity-50"
+                      className="p-1.5 rounded-xl text-muted-foreground hover:text-destructive hover:bg-danger-soft transition-colors cursor-pointer"
                       title="Delete Document"
                     >
-                      {isDeletingId === doc.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-destructive" />
-                      ) : (
-                        <Trash2 className="w-3.5 h-3.5" />
-                      )}
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -425,6 +466,69 @@ export function PropertyDocumentsSection({
         documentToEdit={editingDoc}
         onSuccess={() => {
           router.refresh();
+        }}
+        onOptimisticSubmit={({ mode, tempId, patch }) => {
+          if (mode === 'update') {
+            setOptimisticDocPatches((prev) => ({
+              ...prev,
+              [tempId]: { patch, committed: false },
+            }));
+            return {
+              onSuccess: () => {
+                setOptimisticDocPatches((prev) =>
+                  prev[tempId]
+                    ? { ...prev, [tempId]: { ...prev[tempId], committed: true } }
+                    : prev
+                );
+                router.refresh();
+              },
+              onError: () => {
+                setOptimisticDocPatches((prev) => {
+                  const next = { ...prev };
+                  delete next[tempId];
+                  return next;
+                });
+              },
+            };
+          }
+
+          const nowIso = new Date().toISOString();
+          const optimisticDoc: PropertyDocument & { _committed?: boolean } = {
+            id: tempId,
+            website_id: property.website_id,
+            user_id: property.user_id,
+            property_id: property.id,
+            document_type: (patch.document_type as PropertyDocumentType) || 'other',
+            title: patch.title || 'New Document',
+            document_number: patch.document_number ?? null,
+            file_url: '#no-file',
+            file_name: patch.file_name || '',
+            file_size: patch.file_size ?? 0,
+            mime_type: patch.mime_type || '',
+            issue_date: patch.issue_date ?? null,
+            expiry_date: patch.expiry_date ?? null,
+            notify_before_days: patch.notify_before_days ?? 30,
+            notify_email: patch.notify_email ?? true,
+            notify_sms: patch.notify_sms ?? false,
+            last_notified_at: null,
+            notes: patch.notes ?? null,
+            created_at: nowIso,
+            updated_at: nowIso,
+            _committed: false,
+          };
+
+          setOptimisticAddedDocs((prev) => [optimisticDoc, ...prev]);
+          return {
+            onSuccess: () => {
+              setOptimisticAddedDocs((prev) =>
+                prev.map((d) => (d.id === tempId ? { ...d, _committed: true } : d))
+              );
+              router.refresh();
+            },
+            onError: () => {
+              setOptimisticAddedDocs((prev) => prev.filter((d) => d.id !== tempId));
+            },
+          };
         }}
       />
     </div>

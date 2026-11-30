@@ -51,6 +51,14 @@ interface LiabilityModalProps {
   properties?: Property[];
   creditCards?: CreditCard[];
   savingsAccounts?: SavingsAccount[];
+  onOptimisticSubmit?: (draft: {
+    mode: 'create' | 'update';
+    tempId: string;
+    patch: Partial<Liability>;
+  }) => {
+    onSuccess: (savedId?: string) => void;
+    onError: () => void;
+  };
 }
 
 const LIABILITY_TYPES: { value: LiabilityType; label: string; icon: string }[] = [
@@ -70,6 +78,7 @@ export function LiabilityModal({
   properties = [],
   creditCards = [],
   savingsAccounts = [],
+  onOptimisticSubmit,
 }: LiabilityModalProps) {
   const isEditing = !!liability;
 
@@ -280,6 +289,77 @@ export function LiabilityModal({
         status,
         notes: notes.trim() || null,
       };
+
+      if (onOptimisticSubmit) {
+        const tempId = isEditing
+          ? liability.id
+          : `optimistic-lib-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const matchedCard =
+          payload.creditCardId ? creditCards.find((c) => c.id === payload.creditCardId) || null : null;
+        const matchedSavings =
+          payload.savingsId ? savingsAccounts.find((s) => s.id === payload.savingsId) || null : null;
+        const callbacks = onOptimisticSubmit({
+          mode: isEditing ? 'update' : 'create',
+          tempId,
+          patch: {
+            name: payload.name,
+            lender_name: payload.lenderName,
+            liability_type: payload.liabilityType,
+            original_principal: payload.originalPrincipal,
+            current_principal_balance: payload.currentPrincipalBalance,
+            interest_rate_type: payload.interestRateType,
+            interest_rate: payload.interestRate,
+            annual_interest_rate: payload.annualInterestRate,
+            term_months: payload.termMonths,
+            monthly_payment: payload.monthlyPayment,
+            is_amortization_overridden: payload.isAmortizationOverridden,
+            due_day: payload.dueDay,
+            start_date: payload.startDate,
+            first_payment_date: payload.firstPaymentDate,
+            property_id: payload.propertyId,
+            linked_account_type: (payload.linkedAccountType as Liability['linked_account_type']) || null,
+            credit_card_id: payload.creditCardId,
+            savings_id: payload.savingsId,
+            credit_card: matchedCard,
+            savings: matchedSavings,
+            status: payload.status,
+            notes: payload.notes,
+          },
+        });
+
+        setIsSubmitting(false);
+        toast.success(isEditing ? 'Liability updated!' : 'Liability added to balance sheet!');
+        onClose();
+
+        void (async () => {
+          try {
+            if (isEditing) {
+              const res = await updateLiabilityAction({
+                ...payload,
+                liabilityId: liability.id,
+              });
+              if (res?.error) {
+                callbacks.onError();
+                toast.error(res.error);
+              } else {
+                callbacks.onSuccess(liability.id);
+              }
+            } else {
+              const res = await createLiabilityAction(payload as any);
+              if (res?.error || !res?.id) {
+                callbacks.onError();
+                toast.error(res?.error || 'Failed to add liability. Reverted.');
+              } else {
+                callbacks.onSuccess(res.id);
+              }
+            }
+          } catch (err: any) {
+            callbacks.onError();
+            toast.error(err?.message || 'Something went wrong saving liability. Reverted.');
+          }
+        })();
+        return;
+      }
 
       if (isEditing) {
         const res = await updateLiabilityAction({

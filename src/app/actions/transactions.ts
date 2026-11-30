@@ -99,6 +99,155 @@ export async function createTransactionAction(data: any) {
   return { success: true, id: transactionId };
 }
 
+export async function updateTransactionAction(transactionId: string, data: any) {
+  const auth = await requireWebsiteUser();
+  if (!auth.isAuthorized || !auth.user) {
+    return { error: auth.error || 'You must be logged in to update transactions.' };
+  }
+  const user = auth.user;
+
+  if (!transactionId) {
+    return { error: 'Transaction ID is required.' };
+  }
+
+  const parsed = transactionSchema.safeParse(data);
+  if (!parsed.success) {
+    return { error: parsed.error.errors[0]?.message || 'Invalid transaction details' };
+  }
+
+  const supabase = await createClient();
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from('bili_transactions')
+    .select('*')
+    .eq('id', transactionId)
+    .eq('website_id', WEBSITE_ID)
+    .eq('user_id', user.id)
+    .is('deleted_at', null)
+    .single();
+
+  if (fetchErr || !existing) {
+    return { error: 'Transaction not found.' };
+  }
+
+  const {
+    kind,
+    amount,
+    categoryId,
+    paymentMethod,
+    creditCardId,
+    savingsId,
+    transferToSavingsId,
+    propertyId,
+    occurredOn,
+    note,
+  } = parsed.data;
+
+  const normalizedSavingsId = savingsId || null;
+  const normalizedTransferToId = transferToSavingsId || null;
+  const normalizedCreditCardId = paymentMethod === 'credit_card' ? creditCardId || null : null;
+
+  // Adjust linked savings account balances if kind, amount, or savings accounts changed
+  const savingsImpactChanged =
+    existing.kind !== kind ||
+    Number(existing.amount) !== Number(amount) ||
+    (existing.savings_id || null) !== normalizedSavingsId ||
+    (existing.transfer_to_savings_id || null) !== normalizedTransferToId;
+
+  if (savingsImpactChanged) {
+    const adjustSavingsBalance = async (accId: string | null, delta: number) => {
+      if (!accId || delta === 0) return;
+      const { data: acc } = await supabase
+        .from('bili_savings')
+        .select('current_balance')
+        .eq('id', accId)
+        .eq('website_id', WEBSITE_ID)
+        .eq('user_id', user.id)
+        .single();
+      if (acc) {
+        await supabase
+          .from('bili_savings')
+          .update({
+            current_balance: Math.max(0, Number(acc.current_balance || 0) + delta),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', accId);
+      }
+    };
+
+    // Revert previous impact
+    if (existing.kind === 'transfer') {
+      await adjustSavingsBalance(existing.savings_id, Number(existing.amount));
+      await adjustSavingsBalance(existing.transfer_to_savings_id, -Number(existing.amount));
+    } else if (existing.savings_id) {
+      await adjustSavingsBalance(
+        existing.savings_id,
+        existing.kind === 'income' ? -Number(existing.amount) : Number(existing.amount)
+      );
+    }
+
+    // Apply new impact
+    if (kind === 'transfer') {
+      await adjustSavingsBalance(normalizedSavingsId, -Number(amount));
+      await adjustSavingsBalance(normalizedTransferToId, Number(amount));
+    } else if (normalizedSavingsId) {
+      await adjustSavingsBalance(
+        normalizedSavingsId,
+        kind === 'income' ? Number(amount) : -Number(amount)
+      );
+    }
+  }
+
+  const { error: updateErr } = await supabase
+    .from('bili_transactions')
+    .update({
+      kind,
+      amount,
+      category_id: categoryId || null,
+      payment_method: paymentMethod,
+      credit_card_id: normalizedCreditCardId,
+      savings_id: normalizedSavingsId,
+      transfer_to_savings_id: normalizedTransferToId,
+      property_id: propertyId || null,
+      occurred_on: occurredOn,
+      note: note || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', transactionId)
+    .eq('website_id', WEBSITE_ID)
+    .eq('user_id', user.id)
+    .is('deleted_at', null);
+
+  if (updateErr) {
+    console.error('Error updating transaction:', updateErr);
+    return { error: 'Failed to update transaction. Please try again.' };
+  }
+
+  await logAuditEntry({
+    userId: user.id,
+    action: 'UPDATE',
+    entityType: 'transaction',
+    entityId: transactionId,
+    oldData: existing,
+    newData: parsed.data,
+  });
+
+  revalidatePath('/dashboard');
+  revalidatePath('/dashboard/transactions');
+  revalidatePath('/dashboard/cards');
+  if (existing.credit_card_id) {
+    revalidatePath(`/dashboard/cards/${existing.credit_card_id}`);
+  }
+  if (normalizedCreditCardId && normalizedCreditCardId !== existing.credit_card_id) {
+    revalidatePath(`/dashboard/cards/${normalizedCreditCardId}`);
+  }
+  revalidatePath('/dashboard/savings');
+  revalidatePath('/dashboard/properties');
+  revalidatePath('/dashboard/properties', 'layout');
+
+  return { success: true, id: transactionId };
+}
+
 export async function createBatchTransactionsAction(items: any[]): Promise<{
   success: boolean;
   savedCount: number;

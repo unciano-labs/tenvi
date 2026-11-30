@@ -28,6 +28,10 @@ interface PropertyModalProps {
   onClose: () => void;
   property?: Property | null;
   liabilities?: Liability[];
+  onOptimisticUpdate?: (patch: Partial<Property>) => {
+    onSuccess: () => void;
+    onError: () => void;
+  };
 }
 
 const PROPERTY_TYPES: { value: PropertyType; label: string; icon: string }[] = [
@@ -47,7 +51,13 @@ const THEME_OPTIONS = [
   { value: 'slate', label: 'Charcoal', bg: '#0f172a' },
 ];
 
-export function PropertyModal({ isOpen, onClose, property, liabilities }: PropertyModalProps) {
+export function PropertyModal({
+  isOpen,
+  onClose,
+  property,
+  liabilities,
+  onOptimisticUpdate,
+}: PropertyModalProps) {
   const isEditing = !!property;
   const prevOpenRef = useRef(false);
   const prevPropertyIdRef = useRef<string | null>(null);
@@ -153,8 +163,6 @@ export function PropertyModal({ isOpen, onClose, property, liabilities }: Proper
       return;
     }
 
-    setIsSubmitting(true);
-
     const parseNum = (val: string) => {
       const clean = val.replace(/,/g, '');
       const parsed = parseFloat(clean);
@@ -178,6 +186,47 @@ export function PropertyModal({ isOpen, onClose, property, liabilities }: Proper
       status,
       notes: notes.trim() || null,
     };
+
+    if (isEditing && onOptimisticUpdate) {
+      const patch: Partial<Property> = {
+        name: payload.name,
+        property_type: payload.propertyType,
+        identifier: payload.identifier,
+        estimated_value: payload.estimatedValue,
+        purchase_price: payload.purchasePrice ?? 0,
+        purchase_date: payload.purchaseDate,
+        monthly_amortization: payload.monthlyAmortization ?? 0,
+        amortization_due_day: payload.amortizationDueDay,
+        annual_insurance_amount: payload.annualInsuranceAmount ?? 0,
+        insurance_renewal_date: payload.insuranceRenewalDate,
+        expected_income_daily: payload.expectedIncomeDaily ?? 0,
+        expected_income_monthly: payload.expectedIncomeMonthly ?? 0,
+        color_theme: payload.colorTheme,
+        status: payload.status,
+        notes: payload.notes,
+      };
+      const callbacks = onOptimisticUpdate(patch);
+      toast.success('Property updated!');
+      onClose();
+
+      void (async () => {
+        try {
+          const res = await updatePropertyAction(property.id, payload);
+          if (res?.error) {
+            callbacks.onError();
+            toast.error(res.error);
+          } else {
+            callbacks.onSuccess();
+          }
+        } catch (err: any) {
+          callbacks.onError();
+          toast.error(err?.message || 'Failed to update property. Reverted.');
+        }
+      })();
+      return;
+    }
+
+    setIsSubmitting(true);
 
     const res = isEditing
       ? await updatePropertyAction(property.id, payload)

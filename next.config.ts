@@ -32,7 +32,15 @@ const adminEmail =
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  allowedDevOrigins: ['192.168.8.42', 'localhost:3000', '127.0.0.1'],
+  allowedDevOrigins: [
+    '192.168.8.36',
+    '192.168.8.42',
+    '192.168.*.*',
+    '10.*.*.*',
+    'localhost',
+    'localhost:3000',
+    '127.0.0.1',
+  ],
   env: {
     NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
     NEXT_SUPABASE_URL: supabaseUrl,

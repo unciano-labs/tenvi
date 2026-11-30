@@ -292,6 +292,70 @@ export interface PropertyDocument {
   property?: Property | null;
 }
 
+export type PropertyCalendarEventType = 'coding' | 'maintenance';
+
+export interface PropertyCalendarEvent {
+  id: string;
+  website_id: string;
+  user_id: string;
+  property_id: string;
+  event_date: string; // YYYY-MM-DD
+  event_type: PropertyCalendarEventType;
+  note?: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at?: string | null;
+}
+
+export type RemittanceProvider = 'grabpay' | 'gcash' | 'maya' | 'bank_transfer' | 'other' | 'unknown';
+
+export type RemittanceVerificationStatus = 'pending_verification' | 'verified' | 'rejected';
+
+export interface PropertyUploadLink {
+  id: string;
+  website_id: string;
+  user_id: string;
+  property_id: string;
+  label?: string | null;
+  is_active: boolean;
+  stale_threshold_hours: number;
+  last_used_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  share_path?: string;
+  share_url?: string;
+}
+
+export interface PropertyRemittance {
+  id: string;
+  website_id: string;
+  user_id: string;
+  property_id: string;
+  upload_link_id?: string | null;
+  transaction_id?: string | null;
+  covered_dates: string[];
+  storage_path: string;
+  signed_image_url?: string | null;
+  file_sha256: string;
+  file_mime: string;
+  file_size: number;
+  provider: RemittanceProvider;
+  reference_number?: string | null;
+  parsed_amount?: number | null;
+  receipt_timestamp?: string | null;
+  sender_name?: string | null;
+  recipient_hint?: string | null;
+  receipt_status?: string | null;
+  verification_status: RemittanceVerificationStatus;
+  flag_reasons: string[];
+  driver_note?: string | null;
+  operator_note?: string | null;
+  verified_at?: string | null;
+  rejected_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at?: string | null;
+}
 
 export interface Loan {
   id: string;

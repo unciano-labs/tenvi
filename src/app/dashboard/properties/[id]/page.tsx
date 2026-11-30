@@ -5,6 +5,10 @@ import { createClient } from '@/lib/supabase/server';
 import { WEBSITE_ID } from '@/lib/constants';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import {
+  buildShareDetailsFromLink,
+  resolveRemittanceSignedUrls,
+} from '@/app/actions/propertyRemittances';
 import { PropertyDetailsClient } from './PropertyDetailsClient';
 
 interface PropertyDetailPageProps {
@@ -170,14 +174,71 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
     .is('deleted_at', null)
     .order('created_at', { ascending: false });
 
-  // 9. Fetch user's liquid savings accounts
-  const { data: savingsAccounts } = await supabase
-    .from('bili_savings')
-    .select('*')
-    .eq('website_id', WEBSITE_ID)
-    .eq('user_id', user.id)
-    .is('deleted_at', null)
-    .order('name', { ascending: true });
+  // 9. Fetch user's liquid savings accounts, calendar events, driver link & remittances
+  const [
+    { data: savingsAccounts },
+    { data: calendarEvents },
+    { data: uploadLinkRow },
+    { data: remittanceRows },
+  ] = await Promise.all([
+    supabase
+      .from('bili_savings')
+      .select('*')
+      .eq('website_id', WEBSITE_ID)
+      .eq('user_id', user.id)
+      .is('deleted_at', null)
+      .order('name', { ascending: true }),
+    supabase
+      .from('bili_property_calendar_events')
+      .select('*')
+      .eq('website_id', WEBSITE_ID)
+      .eq('user_id', user.id)
+      .eq('property_id', id)
+      .is('deleted_at', null)
+      .order('event_date', { ascending: true }),
+    supabase
+      .from('bili_property_upload_links')
+      .select('*')
+      .eq('website_id', WEBSITE_ID)
+      .eq('user_id', user.id)
+      .eq('property_id', id)
+      .is('deleted_at', null)
+      .maybeSingle(),
+    supabase
+      .from('bili_property_remittances')
+      .select('*')
+      .eq('website_id', WEBSITE_ID)
+      .eq('user_id', user.id)
+      .eq('property_id', id)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false })
+      .limit(100),
+  ]);
+
+  let hydratedUploadLink = null;
+  if (uploadLinkRow) {
+    const { sharePath, shareUrl } = await buildShareDetailsFromLink(
+      uploadLinkRow.encrypted_token
+    );
+    hydratedUploadLink = {
+      id: uploadLinkRow.id,
+      website_id: uploadLinkRow.website_id,
+      user_id: uploadLinkRow.user_id,
+      property_id: uploadLinkRow.property_id,
+      label: uploadLinkRow.label,
+      is_active: uploadLinkRow.is_active,
+      stale_threshold_hours: uploadLinkRow.stale_threshold_hours,
+      last_used_at: uploadLinkRow.last_used_at,
+      created_at: uploadLinkRow.created_at,
+      updated_at: uploadLinkRow.updated_at,
+      share_path: sharePath,
+      share_url: shareUrl,
+    };
+  }
+
+  const hydratedRemittances = remittanceRows
+    ? await resolveRemittanceSignedUrls(supabase, remittanceRows)
+    : [];
 
   return (
     <PropertyDetailsClient
@@ -191,6 +252,9 @@ export default async function PropertyDetailPage({ params }: PropertyDetailPageP
       payables={propertyPayables}
       liabilities={liabilities || []}
       savingsAccounts={savingsAccounts || []}
+      calendarEvents={calendarEvents || []}
+      uploadLink={hydratedUploadLink}
+      remittances={hydratedRemittances}
     />
   );
 }

@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="en">
+<!-- Made with the Bang Motion skill by Bang Tutorial (https://youtube.com/bangtutorial) - MIT -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tenvi Opener</title>
+<!--
+  STYLE BRIEF (approved 2026-11-09)
+  Theme + feel        : Tenvi, PH personal wealth & debt app · calm, in control, warm
+  Concept             : question → answer, told in the world (Tenvi AI asks, the product answers by acting)
+                        candidates: object relay (peso loan) / one feature demoed / question → answer ✔
+  Structure           : question → answer · 6 acts · AI question / owed-to-you list / SMS + email sent /
+                        payment returns / assets assembled + "everything" panel / Tenvi mark ·
+                        opens typing in the chat composer · camera pulls back, the travel arcs close into the TenviIcon ring
+  Palette (brand)     : primary #3F6BF0 (--primary) · bg #F4F6FA (--background) · slate #1E293B (TenviIcon tile)
+                        dot #10B981 (TenviIcon dot) · money-in #15803D · amber #92400E/#FFFBEB (due-warning) · sky #49BEFF (--secondary)
+  Fonts               : Fraunces (display claims) / Geist (product UI font, all mockups + wordmark)
+  Emphasis            : none — word-by-word blur → sharp, money figures count
+  Background          : light editorial + slate field for the reminder act (triggered by tapping "Remind")
+  Background motion   : §7c #6 giant ring segments (from the icon ring) rotating slowly, 2-layer parallax + drifting glows
+  Background surface  : pearl gradient + primary glows + live grain
+  Signature motion    : drawing ring — the icon's ring draws itself around what matters; arcs carry messages
+  Render family       : flat cards with soft wide shadows, no borders, no gradients on objects
+  Special moment      : tap Remind → slate field opens, SMS + email ride the arc to Carlo; payment rides back
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Geist:wght@400..800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<style>
+:root{
+  --primary:#3F6BF0; --primary-soft:#E6EDFF;
+  --bg:#F4F6FA; --card:#FFFFFF; --well:#F1F4F9; --thread:#F7F9FC;
+  --ink:#1C2536; --muted:#5A6A85;
+  --slate:#1E293B; --slate-deep:#141B28; --device:#0F172A;
+  --dot:#10B981; --in:#15803D; --in-bg:#F0FDF4;
+  --amber:#92400E; --amber-bg:#FFFBEB; --sky:#49BEFF; --sky-soft:#E4F5FF;
+  --shadow-card:0 44px 90px -36px rgba(28,37,54,.30),0 8px 22px rgba(28,37,54,.06);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:#E9EDF3;overflow:hidden;
+  font-family:"Geist",system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+#stage{position:fixed;left:50%;top:50%;width:1920px;height:1080px;
+  transform:translate(-50%,-50%);overflow:hidden;background:var(--bg)}
+
+/* ---------- background (outside the camera rig) ---------- */
+#bg{position:absolute;inset:0;overflow:hidden;
+  background:linear-gradient(180deg,#F8F9FC 0%,#F2F5FA 55%,#ECF0F7 100%)}
+.glow{position:absolute;border-radius:50%;pointer-events:none}
+#g1{width:1300px;height:1300px;left:-380px;top:-560px;
+  background:radial-gradient(circle,rgba(63,107,240,.13) 0%,rgba(63,107,240,0) 66%)}
+#g2{width:1200px;height:1200px;left:1100px;top:420px;
+  background:radial-gradient(circle,rgba(73,190,255,.12) 0%,rgba(73,190,255,0) 64%)}
+.rings{position:absolute;inset:0;width:1920px;height:1080px;overflow:visible}
+#slate{position:absolute;inset:0;overflow:hidden;clip-path:circle(0px at 50% 50%);
+  background:radial-gradient(70% 80% at 78% 18%,#2B3C63 0%,var(--slate) 46%,var(--slate-deep) 100%)}
+#grain{position:absolute;inset:-64px;pointer-events:none;opacity:.10;mix-blend-mode:overlay;z-index:30}
+.vig{position:absolute;inset:0;pointer-events:none;z-index:29;
+  background:radial-gradient(ellipse 80% 75% at 50% 50%,transparent 55%,rgba(28,37,54,.07) 100%)}
+
+/* ---------- world (camera rig) ---------- */
+#world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;will-change:transform}
+.wsvg{position:absolute;left:-2400px;top:-2400px;width:4800px;height:4800px;overflow:visible}
+.z{position:absolute}
+
+/* chat */
+#chat{width:780px;height:980px;background:var(--card);border-radius:46px;box-shadow:var(--shadow-card);overflow:hidden}
+.c-hdr{position:absolute;left:0;right:0;top:0;height:118px;display:flex;align-items:center;gap:20px;padding:0 34px}
+.c-hdr svg{width:66px;height:66px;flex:none}
+.c-name{font-size:30px;font-weight:700;display:flex;align-items:center;gap:12px}
+.c-name i{width:13px;height:13px;border-radius:50%;background:var(--dot)}
+.c-sub{font-size:21px;color:var(--muted);font-weight:500;margin-top:2px}
+.c-thread{position:absolute;left:0;right:0;top:118px;bottom:128px;background:var(--thread);overflow:hidden}
+#tin{position:absolute;inset:0}
+.bub{position:absolute;font-size:28px;font-weight:500;padding:18px 28px;border-radius:30px 30px 10px 30px;
+  background:var(--primary);color:#fff;white-space:nowrap;opacity:0}
+#q1{right:28px;top:28px}
+#q2{right:28px;top:560px}
+.dots{position:absolute;left:28px;display:flex;gap:9px;padding:22px 26px;background:#fff;
+  border-radius:30px 30px 30px 10px;box-shadow:0 6px 18px -8px rgba(28,37,54,.18);opacity:0}
+.dots i{width:13px;height:13px;border-radius:50%;background:#A7B3C8}
+#dots1{top:120px} #dots2{top:652px}
+#ans{position:absolute;left:24px;right:24px;top:116px;background:#fff;border-radius:32px;padding:26px 24px 24px;
+  box-shadow:0 18px 40px -20px rgba(28,37,54,.22);opacity:0;transform-origin:8% 0%}
+.a-lbl{font-size:22px;color:var(--muted);font-weight:500;padding-left:6px}
+#tot{font-size:52px;font-weight:700;color:var(--slate);letter-spacing:-.02em;padding-left:6px;min-width:6ch;line-height:1.15}
+.rows{display:flex;flex-direction:column;gap:12px;margin-top:16px}
+.row{display:flex;align-items:center;gap:16px;height:104px;background:var(--bg);border-radius:24px;padding:0 16px 0 16px;opacity:0}
+.av{width:60px;height:60px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:24px;font-weight:700}
+.rt{min-width:0}
+.rn{font-size:26px;font-weight:600;line-height:1.2}
+.rs{font-size:19px;color:var(--muted);font-weight:500;margin-top:3px;white-space:nowrap}
+.amt{margin-left:auto;font-size:26px;font-weight:650;white-space:nowrap}
+.bw{position:relative;width:140px;height:54px;flex:none}
+.rbtn,.pchip{position:absolute;inset:0;border-radius:27px;display:grid;place-items:center;font-size:21px;font-weight:650}
+.rbtn{background:var(--primary);color:#fff}
+.pchip{background:var(--in-bg);color:var(--in);opacity:0;gap:6px;grid-auto-flow:column}
+.c-comp{position:absolute;left:24px;right:24px;bottom:22px;height:86px;background:var(--well);border-radius:43px;
+  display:flex;align-items:center;padding:0 11px 0 32px}
+#typed{font-size:28px;font-weight:500;white-space:pre}
+.caret{display:inline-block;width:3px;height:34px;background:var(--primary);margin-left:3px;border-radius:2px}
+.ph{display:none;font-size:26px;color:#8A97AD;font-weight:500;margin-left:6px}
+#typed:empty ~ .ph{display:inline}
+.send{margin-left:auto;width:64px;height:64px;border-radius:50%;background:var(--primary);display:grid;place-items:center;flex:none}
+.send svg{width:30px;height:30px}
+
+/* phone + mail */
+#phone{width:440px;height:900px}
+.ph-in{position:absolute;inset:0;background:var(--device);border-radius:74px;padding:16px;box-shadow:var(--shadow-card)}
+.scr{position:relative;width:100%;height:100%;background:#F8FAFC;border-radius:60px;overflow:hidden}
+.sbar{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 40px;font-size:21px;font-weight:650}
+.notch{position:absolute;left:50%;top:16px;width:120px;height:34px;margin-left:-60px;background:var(--device);border-radius:20px}
+.p-hdr{display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 0 18px;background:#EFF2F7}
+.p-av{width:74px;height:74px;border-radius:50%;background:#C9D2E1;display:grid;place-items:center}
+.p-av svg{width:40px;height:40px}
+.p-name{font-size:21px;font-weight:600}
+.p-meta{text-align:center;font-size:17px;color:var(--muted);font-weight:500;margin:22px 0 12px}
+#smsBub{margin:0 22px;width:330px;background:#E6EAF1;border-radius:28px 28px 28px 10px;padding:18px 22px;
+  font-size:22px;line-height:1.4;font-weight:450;opacity:0}
+#smsBub .k{opacity:0}
+#mail{width:640px;height:610px;background:var(--card);border-radius:36px;box-shadow:var(--shadow-card);padding:34px 36px;opacity:0}
+.m-top{display:flex;align-items:center;gap:16px}
+.m-ic{width:64px;height:64px;border-radius:50%;background:var(--sky-soft);display:grid;place-items:center;flex:none}
+.m-ic svg{width:34px;height:34px}
+.m-from{font-size:24px;font-weight:650}
+.m-to{font-size:19px;color:var(--muted);font-weight:500;margin-top:2px}
+.m-time{margin-left:auto;font-size:18px;color:var(--muted);font-weight:500;align-self:flex-start;margin-top:6px}
+.m-subj{font-size:27px;font-weight:650;line-height:1.3;margin:26px 0 18px;letter-spacing:-.01em}
+.m-body{font-size:21px;line-height:1.5;color:#334155;font-weight:450}
+.m-body p{margin-bottom:10px}
+.m-body ul{list-style:none;background:var(--bg);border-radius:20px;padding:14px 20px;margin:4px 0 14px}
+.m-body li b{font-weight:650;color:var(--ink)}
+.m-sent{color:var(--muted);font-size:19px}
+.mline{opacity:0}
+
+/* travellers */
+.trav{position:absolute;left:0;top:0;opacity:0}
+#smsMini{width:150px;height:74px;background:#fff;border-radius:26px 26px 26px 8px;box-shadow:0 18px 40px -12px rgba(0,0,0,.35);
+  display:flex;align-items:center;justify-content:center;gap:8px}
+#smsMini i{width:12px;height:12px;border-radius:50%;background:var(--muted)}
+#mailMini{width:120px;height:86px;background:#fff;border-radius:18px;box-shadow:0 18px 40px -12px rgba(0,0,0,.35);display:grid;place-items:center}
+#mailMini svg{width:62px;height:62px}
+#rcpt{width:320px;height:108px;background:#fff;border-radius:30px;box-shadow:0 22px 50px -16px rgba(0,0,0,.4);
+  display:flex;align-items:center;gap:18px;padding:0 24px}
+.ck{width:60px;height:60px;border-radius:50%;background:var(--dot);display:grid;place-items:center;flex:none}
+.ck svg{width:32px;height:32px}
+.r-l{font-size:20px;color:var(--muted);font-weight:500}
+.r-v{font-size:32px;font-weight:700;color:var(--in);letter-spacing:-.01em}
+#spark{width:46px;height:46px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 12px rgba(63,107,240,.16),0 0 60px rgba(63,107,240,.45)}
+
+/* assets */
+#well{width:1000px;height:640px;background:#E8EDF5;border-radius:46px;padding:34px 40px;opacity:0}
+.w-lbl{font-size:24px;color:var(--muted);font-weight:500}
+#ptot{font-size:46px;font-weight:700;color:var(--slate);letter-spacing:-.02em;min-width:8ch}
+.asset{position:absolute;opacity:0}
+.asset svg{display:block}
+.pill{position:absolute;background:#fff;border-radius:22px;padding:12px 20px;box-shadow:0 12px 30px -14px rgba(28,37,54,.3);white-space:nowrap;opacity:0}
+.pill .pn{font-size:19px;color:var(--muted);font-weight:500}
+.pill .pv{font-size:25px;font-weight:700;letter-spacing:-.01em}
+#doc{position:absolute;left:470px;top:300px;width:270px;height:340px;background:#fff;border-radius:24px;
+  box-shadow:0 30px 60px -24px rgba(28,37,54,.38);padding:26px 24px;opacity:0;z-index:1}
+.d-t{font-size:30px;font-weight:750;letter-spacing:.01em}
+.d-s{font-size:18px;color:var(--muted);font-weight:500;margin-top:4px}
+.d-l{height:12px;border-radius:6px;background:#E4E9F1;margin-top:16px}
+#stamp{position:absolute;left:18px;bottom:30px;background:var(--amber-bg);color:var(--amber);font-size:22px;font-weight:700;
+  padding:12px 18px;border-radius:16px;white-space:nowrap;box-shadow:0 0 0 3px rgba(146,64,14,.22);opacity:0}
+
+/* everything panel */
+#every{width:620px;height:640px;background:var(--card);border-radius:40px;box-shadow:var(--shadow-card);padding:34px 36px;opacity:0}
+.e-lbl{font-size:23px;color:var(--muted);font-weight:500}
+#nw{font-size:54px;font-weight:700;color:var(--slate);letter-spacing:-.02em;line-height:1.15;min-width:10ch}
+.e-up{font-size:21px;color:var(--in);font-weight:600;margin-top:2px}
+#fbox{position:relative;margin-top:24px;height:400px;background:var(--bg);border-radius:30px;overflow:hidden}
+.ttlw{position:absolute;left:30px;top:26px;right:30px;height:44px;overflow:hidden}
+.ttl{position:absolute;left:0;top:0;font-size:30px;font-weight:650;white-space:nowrap}
+.fc{position:absolute;left:30px;right:30px;top:94px;opacity:0}
+.cc{width:250px;height:158px;border-radius:20px;background:var(--slate);position:relative;flex:none}
+.cc .chip{position:absolute;left:22px;top:26px;width:44px;height:32px;border-radius:8px;background:#F6B51E}
+.cc .no{position:absolute;left:22px;bottom:22px;color:#fff;font-size:21px;font-weight:600;letter-spacing:.06em}
+.kv-l{font-size:20px;color:var(--muted);font-weight:500}
+.kv-v{font-size:32px;font-weight:700;letter-spacing:-.01em}
+.bar{height:14px;border-radius:7px;background:#DCE3EE;overflow:hidden;margin-top:14px}
+.bar i{display:block;height:100%;border-radius:7px;background:var(--primary)}
+.sv{display:flex;align-items:center;gap:16px;height:76px;background:#fff;border-radius:20px;padding:0 20px;margin-bottom:12px}
+.sv i{width:40px;height:40px;border-radius:12px;flex:none}
+.sv .n{font-size:22px;font-weight:600}
+.sv .v{margin-left:auto;font-size:23px;font-weight:650}
+.avs{display:flex;margin-top:18px}
+.avs b{width:58px;height:58px;border-radius:50%;margin-right:-12px;display:grid;place-items:center;font-size:21px;font-weight:700;box-shadow:0 0 0 4px var(--bg)}
+
+/* finale */
+#tile,#ring,#tee,#fdot{opacity:0}
+
+/* ---------- HUD (claims, not zoomed by the camera) ---------- */
+#hud{position:absolute;inset:0;pointer-events:none;z-index:20}
+.claim{position:absolute;font-family:"Fraunces",Georgia,serif;font-optical-sizing:auto;font-weight:500;
+  letter-spacing:-.025em;line-height:1.02;color:var(--ink);white-space:nowrap}
+.claim .ln{display:block}
+.wd{display:inline-block;white-space:nowrap}
+.ch{display:inline-block;opacity:0;will-change:transform,opacity,filter}
+#c1{left:120px;top:330px}
+#c1 .big{font-size:168px;font-weight:550;letter-spacing:-.035em}
+#c1 .sm{font-size:92px;margin-top:6px}
+#c2{left:110px;top:150px;color:#fff;font-size:116px}
+#c3{left:0;right:0;top:92px;text-align:center;font-size:84px}
+#c4{left:1040px;top:400px;font-size:108px}
+#mark{position:absolute;left:920px;top:388px;font-family:"Geist",sans-serif;font-weight:800;font-size:200px;
+  letter-spacing:-.045em;color:var(--slate);line-height:1}
+#tag{position:absolute;left:930px;top:612px;font-family:"Fraunces",serif;font-style:italic;font-size:58px;
+  color:var(--muted);font-weight:450;letter-spacing:-.01em}
+#tag .w{display:inline-block;opacity:0;margin-right:.24em}
+
+#filters{position:fixed;width:0;height:0;opacity:0;pointer-events:none}
+#ui{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:none;align-items:center;gap:14px;
+  padding:11px 18px;border-radius:16px;background:rgba(20,27,40,.92);font-size:13px;color:#A0A6B4;z-index:50}
+#ui.on{display:flex}
+#ui button{background:#2B3446;color:#fff;border:none;padding:8px 16px;border-radius:9px;font:inherit;cursor:pointer}
+#scrub{width:360px;accent-color:#3F6BF0}
+#clock{font-variant-numeric:tabular-nums;min-width:5.6ch;text-align:right}
+</style>
+</head>
+<body>
+<svg id="filters"><defs></defs></svg>
+
+<div id="stage">
+  <div id="bg">
+    <i class="glow" id="g1"></i><i class="glow" id="g2"></i>
+    <svg class="rings" viewBox="0 0 1920 1080">
+      <g id="br1" style="transform-origin:1560px 180px">
+        <circle cx="1560" cy="180" r="760" fill="none" stroke="#3F6BF0" stroke-opacity=".07" stroke-width="56" stroke-dasharray="1500 400 900 500" />
+      </g>
+      <g id="br2" style="transform-origin:240px 980px">
+        <circle cx="240" cy="980" r="520" fill="none" stroke="#1E293B" stroke-opacity=".05" stroke-width="22" stroke-dasharray="700 300 1100 400" />
+      </g>
+    </svg>
+  </div>
+  <div id="slate">
+    <svg class="rings" viewBox="0 0 1920 1080">
+      <g id="sr1" style="transform-origin:1500px 260px">
+        <circle cx="1500" cy="260" r="820" fill="none" stroke="#FFFFFF" stroke-opacity=".06" stroke-width="64" stroke-dasharray="1600 420 1100 600" />
+      </g>
+      <g id="sr2" style="transform-origin:300px 900px">
+        <circle cx="300" cy="900" r="560" fill="none" stroke="#3F6BF0" stroke-opacity=".18" stroke-width="24" stroke-dasharray="800 300 900 500" />
+      </g>
+    </svg>
+  </div>
+
+  <div id="world">
+    <!-- arcs (the paths of the TenviIcon ring) + finale mark, under the UI -->
+    <svg class="wsvg" id="under" viewBox="-2400 -2400 4800 4800">
+      <rect id="tile" x="-2143" y="-2143" width="4286" height="4286" rx="1029" fill="#1E293B"/>
+      <g id="ring" fill="none" stroke="#3F6BF0" stroke-width="10" stroke-linecap="round">
+        <path id="arcAB" d="M -1500 0 A 1500 1500 0 0 1 1060.66 -1060.66"/>
+        <path id="arcAC" d="M -1500 0 A 1500 1500 0 0 0 1060.66 1060.66"/>
+        <path id="arcBC" d="M 1060.66 -1060.66 A 1500 1500 0 0 1 1060.66 1060.66"/>
+      </g>
+      <path id="tee" d="M -771 -536 H 429 M 0 -536 V 857" fill="none" stroke="#FFFFFF" stroke-width="386" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle id="fdot" cx="664" cy="-536" r="193" fill="#10B981"/>
+    </svg>
+
+    <!-- ACT A · Tenvi AI chat -->
+    <div class="z" id="chat">
+      <div class="c-hdr">
+        <svg viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#1E293B"/><circle cx="50" cy="50" r="35" stroke="#fff" stroke-width="7" fill="none"/><path d="M32 37.5H60M50 37.5V70" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="65.5" cy="37.5" r="4.5" fill="#10B981"/></svg>
+        <div><div class="c-name">Tenvi AI <i></i></div><div class="c-sub">Financial Assistant</div></div>
+      </div>
+      <div class="c-thread"><div id="tin">
+        <div class="bub" id="q1">Who still owes me?</div>
+        <div class="dots" id="dots1"><i></i><i></i><i></i></div>
+        <div id="ans">
+          <div class="a-lbl">Owed to you</div>
+          <div id="tot" class="num">₱0</div>
+          <div class="rows">
+            <div class="row" id="rowC">
+              <div class="av" style="background:#E6EDFF;color:#3F6BF0">CR</div>
+              <div class="rt"><div class="rn">Carlo Reyes</div><div class="rs">Laptop · due Fri, Nov 13</div></div>
+              <div class="amt num" id="amtC">₱5,000</div>
+              <div class="bw" id="bwC"><div class="rbtn" id="btnC">Remind</div>
+                <div class="pchip" id="paidC"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Paid</div></div>
+            </div>
+            <div class="row">
+              <div class="av" style="background:#FFF4DB;color:#92400E">JD</div>
+              <div class="rt"><div class="rn">Ate Joy</div><div class="rs">Grocery advance · Nov 20</div></div>
+              <div class="amt num">₱2,500</div>
+              <div class="bw"><div class="rbtn">Remind</div></div>
+            </div>
+            <div class="row">
+              <div class="av" style="background:#E3F7EE;color:#15803D">MS</div>
+              <div class="rt"><div class="rn">Mark Santos</div><div class="rs">Motorcycle · 3 of 6</div></div>
+              <div class="amt num">₱12,000</div>
+              <div class="bw"><div class="rbtn">Remind</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="bub" id="q2">What do I own?</div>
+        <div class="dots" id="dots2"><i></i><i></i><i></i></div>
+      </div></div>
+      <div class="c-comp" id="comp"><span id="typed"></span><i class="caret" id="caret"></i><span class="ph">Ask Tenvi AI or log an expense</span>
+        <div class="send" id="send"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></div>
+      </div>
+    </div>
+
+    <!-- ACT B · Carlo's phone + inbox -->
+    <div class="z" id="phone"><div class="ph-in" id="phIn"><div class="scr">
+      <div class="notch"></div>
+      <div class="sbar"><span>9:00</span><span>●●● 5G</span></div>
+      <div class="p-hdr"><div class="p-av"><svg viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="8.5" r="4.2"/><path d="M3.8 21c.9-4.4 4.2-6.8 8.2-6.8s7.3 2.4 8.2 6.8z"/></svg></div>
+        <div class="p-name">+63 917 555 0142</div></div>
+      <div class="p-meta">Text message · Today 9:00 AM</div>
+      <div id="smsBub"></div>
+    </div></div></div>
+
+    <div class="z" id="mail">
+      <div class="m-top mline">
+        <div class="m-ic"><svg viewBox="0 0 24 24" fill="none" stroke="#1E88C9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.8 7l8.2 6 8.2-6"/></svg></div>
+        <div><div class="m-from">Tenvi</div><div class="m-to">to Carlo Reyes</div></div>
+        <div class="m-time">9:00 AM</div>
+      </div>
+      <div class="m-subj mline">Friendly Loan Payment Reminder - ₱5,000 (4 days left)</div>
+      <div class="m-body">
+        <p class="mline">Kumusta Carlo!</p>
+        <p class="mline">This is a friendly reminder regarding your loan record (Laptop).</p>
+        <ul class="mline"><li>Next Due Date: <b>Nov 13 (4 days left)</b></li><li>Amount Due: <b>₱5,000 (final installment)</b></li><li>Remaining Balance: <b>₱5,000</b></li></ul>
+        <p class="mline m-sent">Sent via Tenvi</p>
+      </div>
+    </div>
+
+    <!-- ACT C · assets -->
+    <div class="z" id="well">
+      <div class="w-lbl">Properties &amp; assets</div>
+      <div id="ptot" class="num">₱0</div>
+      <!-- house -->
+      <div class="asset" id="aHouse" style="left:40px;top:150px">
+        <svg width="300" height="240" viewBox="0 0 300 240"><ellipse cx="150" cy="226" rx="132" ry="12" fill="#1E293B" opacity=".08"/>
+          <rect x="44" y="96" width="212" height="126" rx="10" fill="#FFFFFF"/>
+          <path d="M22 108 L150 18 L278 108 Z" fill="#3F6BF0" stroke="#3F6BF0" stroke-width="14" stroke-linejoin="round"/>
+          <rect x="128" y="150" width="46" height="72" rx="8" fill="#1E293B"/>
+          <rect x="66" y="132" width="44" height="40" rx="8" fill="#49BEFF"/><rect x="192" y="132" width="44" height="40" rx="8" fill="#49BEFF"/>
+          <rect x="200" y="36" width="24" height="44" rx="4" fill="#1E293B"/></svg>
+      </div>
+      <!-- lot -->
+      <div class="asset" id="aLot" style="left:660px;top:150px">
+        <svg width="290" height="170" viewBox="0 0 290 170"><path d="M20 120 L120 70 L272 92 L176 156 Z" fill="#B7E8C9"/>
+          <path d="M20 120 L120 70 L272 92 L176 156 Z" fill="none" stroke="#10B981" stroke-width="5" stroke-dasharray="12 10" stroke-linejoin="round"/>
+          <path d="M150 104 V32" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/><path d="M153 34 L196 46 L153 60 Z" fill="#F6B51E"/>
+          <circle cx="66" cy="72" r="24" fill="#10B981"/><rect x="62" y="84" width="8" height="30" rx="3" fill="#1E293B"/></svg>
+      </div>
+      <!-- car -->
+      <div class="asset" id="aCar" style="left:300px;top:330px">
+        <svg width="350" height="180" viewBox="0 0 350 180"><ellipse cx="175" cy="164" rx="150" ry="12" fill="#1E293B" opacity=".1"/>
+          <path d="M34 120 C34 96 50 86 74 82 L110 46 C118 38 128 34 140 34 H218 C232 34 242 40 250 50 L280 84 C306 88 320 100 320 120 V132 C320 138 316 142 310 142 H40 C36 142 34 138 34 132 Z" fill="#1E293B"/>
+          <path d="M124 52 H170 V84 H96 Z" fill="#49BEFF"/><path d="M182 52 H222 C228 52 232 54 236 58 L258 84 H182 Z" fill="#49BEFF"/>
+          <circle cx="98" cy="142" r="26" fill="#334155"/><circle cx="98" cy="142" r="11" fill="#CBD5E1"/>
+          <circle cx="258" cy="142" r="26" fill="#334155"/><circle cx="258" cy="142" r="11" fill="#CBD5E1"/>
+          <rect x="294" y="98" width="20" height="10" rx="4" fill="#F6B51E"/></svg>
+      </div>
+      <div class="pill" id="pHouse" style="left:40px;top:410px"><div class="pn">House · Quezon City</div><div class="pv num">₱6,200,000</div></div>
+      <div class="pill" id="pLot" style="left:690px;top:322px"><div class="pn">Lot · Batangas</div><div class="pv num">₱2,400,000</div></div>
+      <div class="pill" id="pCar" style="left:330px;top:530px"><div class="pn">Sedan</div><div class="pv num">₱1,150,000</div></div>
+      <div id="doc">
+        <div class="d-t">OR / CR</div><div class="d-s">Sedan · NBC 4821</div>
+        <div class="d-l" style="width:92%"></div><div class="d-l" style="width:70%"></div><div class="d-l" style="width:84%"></div><div class="d-l" style="width:56%"></div>
+        <div id="stamp">Expires in 14 days</div>
+      </div>
+    </div>
+
+    <div class="z" id="every">
+      <div class="e-lbl">Net worth</div>
+      <div id="nw" class="num">₱0</div>
+      <div class="e-up">+₱5,000 collected this week</div>
+      <div id="fbox">
+        <div class="ttlw"><div class="ttl" id="t1">Credit cards</div><div class="ttl" id="t2">Savings</div><div class="ttl" id="t3">Bill splits</div><div class="ttl" id="t4">Loans</div></div>
+        <div class="fc" id="f1" style="display:flex;gap:26px;align-items:center">
+          <div class="cc"><i class="chip"></i><div class="no">•••• 4821</div></div>
+          <div style="flex:1"><div class="kv-l">Due Nov 18</div><div class="kv-v num">₱8,240</div><div class="bar"><i style="width:32%"></i></div><div class="kv-l" style="margin-top:8px">32% used</div></div>
+        </div>
+        <div class="fc" id="f2">
+          <div class="sv"><i style="background:#3F6BF0"></i><span class="n">BDO Savings</span><span class="v num">₱184,300</span></div>
+          <div class="sv"><i style="background:#10B981"></i><span class="n">Maya</span><span class="v num">₱42,900</span></div>
+          <div class="sv"><i style="background:#F6B51E"></i><span class="n">Cash envelope</span><span class="v num">₱6,500</span></div>
+        </div>
+        <div class="fc" id="f3">
+          <div class="kv-v">Boracay trip</div><div class="kv-l">₱24,000 · 4 people</div>
+          <div class="avs"><b style="background:#E6EDFF;color:#3F6BF0">YO</b><b style="background:#FFF4DB;color:#92400E">JD</b><b style="background:#E3F7EE;color:#15803D">MS</b><b style="background:#E4F5FF;color:#1E88C9">CR</b></div>
+          <div class="bar"><i style="width:50%;background:#10B981"></i></div><div class="kv-l" style="margin-top:8px">2 of 4 paid</div>
+        </div>
+        <div class="fc" id="f4">
+          <div class="kv-v">Car loan</div><div class="kv-l">18 of 60 paid</div>
+          <div class="bar"><i style="width:30%"></i></div>
+          <div class="kv-l" style="margin-top:22px">Next payment</div><div class="kv-v num">₱21,450 · Dec 1</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- above the UI: signature rings + travellers -->
+    <svg class="wsvg" id="over" viewBox="-2400 -2400 4800 4800"></svg>
+    <div class="trav" id="smsMini"><i></i><i></i><i></i></div>
+    <div class="trav" id="mailMini"><svg viewBox="0 0 24 24" fill="none" stroke="#1E88C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.8 7l8.2 6 8.2-6"/></svg></div>
+    <div class="trav" id="rcpt"><div class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <div><div class="r-l">Carlo paid</div><div class="r-v num">₱5,000</div></div></div>
+    <div class="trav" id="spark"></div>
+  </div>
+
+  <div id="hud">
+    <div class="claim" id="c1"><span class="ln big">₱19,500</span><span class="ln sm">is out there</span></div>
+    <div class="claim" id="c2"><span class="ln">Tenvi does</span><span class="ln">the asking</span></div>
+    <div class="claim" id="c3"><span class="ln">Your house, your car, your papers</span></div>
+    <div class="claim" id="c4"><span class="ln">Everything,</span><span class="ln">in one place</span></div>
+    <div id="mark" class="claim" style="font-family:Geist,sans-serif">Tenvi</div>
+    <div id="tag"><span class="w">Personal</span><span class="w">wealth,</span><span class="w">unified</span></div>
+  </div>
+  <div class="vig"></div>
+  <div id="grain"></div>
+</div>
+
+<div id="ui">
+  <button id="btn-play">Pause</button><button id="btn-restart">Restart</button>
+  <input id="scrub" type="range" min="0" max="1000" value="0">
+  <span id="clock">0.00s</span>
+</div>
+
+<script>
+/* ================= utilities ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const W=1920,H=1080,DURATION=30;
+const Q=new URLSearchParams(location.search);
+const world=$('#world'), NS='http://www.w3.org/2000/svg';
+const defs=$('#filters defs'); let fc=0;
+function makeBlur(){const id='mb'+(fc++);const f=document.createElementNS(NS,'filter');f.id=id;
+  f.setAttribute('x','-70%');f.setAttribute('y','-70%');f.setAttribute('width','240%');f.setAttribute('height','240%');
+  const g=document.createElementNS(NS,'feGaussianBlur');g.setAttribute('stdDeviation','0 0');f.appendChild(g);defs.appendChild(f);
+  return {url:`url(#${id})`,node:g};}
+function blurTween(tl,targets,at,from,to,dur,{ease='power3.out',ax=1,ay=.08}={}){
+  const b=makeBlur(),o={v:from};tl.set(targets,{filter:b.url},at);
+  tl.fromTo(o,{v:from},{v:to,duration:dur,ease,immediateRender:false,onUpdate(){b.node.setAttribute('stdDeviation',`${(o.v*ax).toFixed(2)} ${(o.v*ay).toFixed(2)}`);}},at);
+  tl.set(targets,{filter:'none'},at+dur);}
+const VERT={ax:.1,ay:1};
+function splitChars(el){const words=(el.textContent||'').split(' ');el.textContent='';const out=[];
+  words.forEach((w,i)=>{const wr=document.createElement('span');wr.className='wd';
+    for(const c of w){const s=document.createElement('span');s.className='ch';s.textContent=c;wr.appendChild(s);out.push(s);}
+    el.appendChild(wr);if(i<words.length-1){const sp=document.createElement('span');sp.className='ch';sp.innerHTML='&nbsp;';el.appendChild(sp);out.push(sp);}});
+  return out;}
+const peso=v=>'₱'+Math.round(v).toLocaleString('en-US');
+const P=(deg,r=1500)=>({x:r*Math.cos(deg*Math.PI/180),y:r*Math.sin(deg*Math.PI/180)});
+const lerp=(a,b,k)=>a+(b-a)*k;
+
+/* world coordinates: zone anchors sit on the TenviIcon ring (r = 35 units -> 1500px) */
+const ZA=P(180), ZB=P(-45), ZC=P(45);
+function place(el,cx,cy){el.style.left=(cx-el.offsetWidth/2)+'px';el.style.top=(cy-el.offsetHeight/2)+'px';}
+function wbox(el){let x=0,y=0,n=el;while(n&&n!==world){x+=n.offsetLeft;y+=n.offsetTop;n=n.offsetParent;}
+  return {x,y,w:el.offsetWidth,h:el.offsetHeight,cx:x+el.offsetWidth/2,cy:y+el.offsetHeight/2};}
+
+/* grain tile from a seeded LCG (no Math.random anywhere) */
+(function(){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');const d=g.createImageData(256,256);
+  let s=1234567;for(let i=0;i<d.data.length;i+=4){s=(s*1103515245+12345)&0x7fffffff;const v=(s>>16)&255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255;}
+  g.putImageData(d,0,0);$('#grain').style.backgroundImage=`url(${c.toDataURL()})`;})();
+
+/* ================= state read by render(t) ================= */
+const CAM={s:1.45,fx:0,fy:0,k:0,f:0};          // shot + arc-follow blend (f: 0 msg,1 receipt,2 spark)
+const MSG={th:180,j:0,d:0}, RC={th:-45,j:0,d:0}, SP={th:180,j:0,d:0};
+const SL={r:0,f:0};                             // slate clip radius, follow receipt
+const DRAW={ab:0,ac:0,bc:0}, RING={w:10,c:0};
+const BUZZ={a:0}, TILE={k:0,d:0};
+let cur={fx:0,fy:0,s:1}, PTS={};
+const tl=gsap.timeline({paused:true});
+
+function build(){
+  /* ---- place the world ---- */
+  place($('#chat'),ZA.x,ZA.y);
+  place($('#phone'),ZB.x-330,ZB.y);
+  place($('#mail'),ZB.x+270,ZB.y-10);
+  place($('#well'),ZC.x-120,ZC.y);
+  place($('#every'),ZC.x+900,ZC.y);
+
+  /* SMS characters (revealed one by one, real template wording) */
+  const smsTxt='[Tenvi Reminder] Kumusta Carlo! Gentle reminder regarding your loan (Laptop). Upcoming payment: ₱5,000 for final installment due on Nov 13 (4 days left). Balance remaining: ₱5,000. Salamat!';
+  const bub=$('#smsBub'); const amtAt=smsTxt.indexOf('₱5,000');
+  const smsK=[]; [...smsTxt].forEach((c,i)=>{const s=document.createElement('span');s.className='k';s.textContent=c;
+    if(i>=amtAt&&i<amtAt+6)s.dataset.amt='1';bub.appendChild(s);smsK.push(s);});
+  const amtWrap=document.createElement('span');amtWrap.style.whiteSpace='nowrap';
+  const amtSpans=smsK.filter(s=>s.dataset.amt);amtSpans[0].before(amtWrap);amtSpans.forEach(s=>amtWrap.appendChild(s));
+
+  /* ---- measure (before any transform is applied) ---- */
+  PTS.comp=wbox($('#comp')); PTS.btn=wbox($('#btnC')); PTS.bw=wbox($('#bwC')); PTS.row=wbox($('#rowC'));
+  PTS.ans=wbox($('#ans')); PTS.q2=wbox($('#q2')); PTS.dots2=wbox($('#dots2'));
+  PTS.phone=wbox($('#phone')); PTS.mail=wbox($('#mail')); PTS.sms=wbox(bub); PTS.amt=wbox(amtWrap);
+  PTS.well=wbox($('#well')); PTS.doc=wbox($('#doc')); PTS.stamp=wbox($('#stamp')); PTS.every=wbox($('#every'));
+  PTS.chat=wbox($('#chat'));
+  // SMS bubble lives at the top of its thread; dock the mini where the bubble starts
+  PTS.smsDock={x:PTS.sms.x+120,y:PTS.sms.y+60}; PTS.mailDock={x:PTS.mail.cx,y:PTS.mail.y+150};
+
+  gsap.set(['.trav'],{xPercent:-50,yPercent:-50});
+
+  /* ---- signature: the icon's ring draws itself around what matters ---- */
+  const over=$('#over');
+  function sigRing(at,b,pad=26,hold=1.0,stroke='#3F6BF0'){
+    const r=Math.max(b.w,b.h)/2+pad;const c=document.createElementNS(NS,'circle');
+    c.setAttribute('cx',b.cx);c.setAttribute('cy',b.cy);c.setAttribute('r',r);c.setAttribute('fill','none');
+    c.setAttribute('stroke',stroke);c.setAttribute('stroke-width',7);c.setAttribute('stroke-linecap','round');
+    c.setAttribute('transform',`rotate(-90 ${b.cx} ${b.cy})`);over.appendChild(c);
+    const L=2*Math.PI*r;c.style.strokeDasharray=L;c.style.strokeDashoffset=L;c.style.opacity=0;
+    tl.set(c,{opacity:1},at);
+    tl.fromTo(c,{strokeDashoffset:L},{strokeDashoffset:0,duration:.5,ease:'power2.inOut',immediateRender:false},at);
+    tl.to(c,{opacity:0,scale:1.12,svgOrigin:`${b.cx} ${b.cy}`,duration:.35,ease:'power2.in'},at+.5+hold);}
+
+  /* ---- camera helpers ---- */
+  const shot=(at,dur,s,fx,fy,ease='power2.inOut')=>tl.to(CAM,{s,fx,fy,duration:dur,ease},at);
+  const cutTo=(at,s,fx,fy)=>tl.set(CAM,{s,fx,fy},at);
+
+  /* ---- text doors (claims live on the HUD) ---- */
+  const inUp=(ch,el,at,{dur=.8,st=.024}={})=>{tl.fromTo(ch,{opacity:0,yPercent:60,scaleY:1.4},{opacity:1,yPercent:0,scaleY:1,duration:dur,ease:'power4.out',stagger:st,immediateRender:false},at);blurTween(tl,el,at,28,0,dur,VERT);};
+  const inLeft=(ch,el,at,{dur=.8,st=.016}={})=>{tl.fromTo(ch,{opacity:0,xPercent:-45},{opacity:1,xPercent:0,duration:dur,ease:'power4.out',stagger:st,immediateRender:false},at);blurTween(tl,el,at,46,0,dur,{ease:'power4.out'});};
+  const inDepth=(ch,el,at,{dur=1,st=.018}={})=>{tl.fromTo(ch,{opacity:0,scale:2.2},{opacity:1,scale:1,duration:dur,ease:'expo.out',stagger:{each:st,from:'center'},immediateRender:false},at);blurTween(tl,el,at,20,0,dur,{ease:'expo.out',ax:1,ay:1});};
+  const inWords=(ch,el,at,{dur=.7,st=.13}={})=>{const w=$$('.wd',el);tl.set(ch,{opacity:1},at);
+    tl.fromTo(w,{opacity:0,yPercent:45,rotateX:-60,filter:'blur(10px)'},{opacity:1,yPercent:0,rotateX:0,filter:'blur(0px)',duration:dur,ease:'back.out(1.5)',stagger:st,immediateRender:false},at);};
+  const outUp=(ch,el,at,{dur=.4,st=.008}={})=>{tl.to(ch,{opacity:0,yPercent:-70,duration:dur,ease:'power2.in',stagger:st},at);blurTween(tl,el,at,0,40,dur+.1,{ease:'power2.in',...VERT});};
+  const outLeft=(ch,el,at,{dur=.4,st=.008}={})=>{tl.to(ch,{opacity:0,xPercent:-60,duration:dur,ease:'power2.in',stagger:st},at);blurTween(tl,el,at,0,50,dur+.1,{ease:'power2.in'});};
+  const outDown=(ch,el,at,{dur=.4,st=.008}={})=>{tl.to(ch,{opacity:0,yPercent:70,duration:dur,ease:'power2.in',stagger:st},at);blurTween(tl,el,at,0,40,dur+.1,{ease:'power2.in',...VERT});};
+  const splitLines=el=>{const all=[];$$('.ln',el).forEach(l=>all.push(...splitChars(l)));if(!$$('.ln',el).length)all.push(...splitChars(el));return all;};
+  const C1=splitLines($('#c1')),C2=splitLines($('#c2')),C3=splitLines($('#c3')),C4=splitLines($('#c4')),MK=splitChars($('#mark'));
+
+  /* typing inside the product (composer) */
+  const typed=$('#typed');
+  const typeTo=(str,at,dur)=>{const o={i:0};tl.fromTo(o,{i:0},{i:str.length,duration:dur,ease:'none',immediateRender:false,
+      onUpdate(){typed.textContent=str.slice(0,Math.round(o.i));}},at);return o;};
+  const clearTyped=(at,str)=>{const o={i:str.length};tl.fromTo(o,{i:str.length},{i:0,duration:.01,immediateRender:false,onUpdate(){typed.textContent=str.slice(0,Math.round(o.i));}},at);};
+  const count=(el,at,dur,from,to,ease='power3.out')=>{const o={v:from};tl.fromTo(o,{v:from},{v:to,duration:dur,ease,immediateRender:false,onUpdate(){el.textContent=peso(o.v);}},at);};
+  const press=(el,at)=>{tl.fromTo(el,{scale:1},{scale:.88,duration:.1,ease:'power2.in',immediateRender:false},at);tl.to(el,{scale:1,duration:.45,ease:'elastic.out(1,.45)'},at+.1);};
+
+  /* ---- initial world state ---- */
+  tl.set(CAM,{s:1.45,fx:PTS.comp.cx,fy:PTS.comp.cy,k:0,f:0},0);
+  tl.set(MSG,{th:180,j:0,d:0},0); tl.set(RC,{th:-45,j:0,d:0},0); tl.set(SP,{th:180,j:0,d:0},0);
+  tl.set(SL,{r:0,f:0},0); tl.set(DRAW,{ab:0,ac:0,bc:0},0); tl.set(RING,{w:10,c:0},0); tl.set(BUZZ,{a:0},0); tl.set(TILE,{k:0,d:0},0);
+  tl.set(['#q1','#q2','#dots1','#dots2','#ans','.row','#smsBub','#mail','.mline','.trav','#well','.asset','.pill','#doc','#stamp','#every','.fc','#paidC','#tile','#tee','#fdot','#tag .w'],{opacity:0},0);
+  tl.set('#tin',{y:0},0); tl.set(['#chat','#phone','#mail','#well','#every'],{scale:1},0);
+  tl.set('#ring',{opacity:1},0); tl.set(smsK,{opacity:0},0);
+  tl.set(['#t2','#t3','#t4'],{yPercent:110},0); tl.set('#t1',{yPercent:0},0);
+
+  /* ============ ACT 1 · ask (0 – 2.8) ============ */
+  typeTo('Who still owes me?',0.05,1.0);
+  press($('#send'),1.2);
+  clearTyped(1.32,'Who still owes me?');
+  tl.fromTo('#q1',{opacity:0,y:420,scale:.7},{opacity:1,y:0,scale:1,duration:.6,ease:'power3.out',immediateRender:false},1.32);
+  shot(1.45,1.0,1.0,ZA.x-330,ZA.y);
+  tl.fromTo('#dots1',{opacity:0,scale:.6},{opacity:1,scale:1,duration:.3,ease:'back.out(2)',immediateRender:false},1.8);
+  tl.fromTo('#dots1 i',{y:0},{y:-9,duration:.22,ease:'sine.inOut',yoyo:true,repeat:3,stagger:.1,immediateRender:false},1.9);
+  tl.to('#dots1',{opacity:0,scale:.7,duration:.2,ease:'power2.in'},2.75);
+
+  /* ============ ACT 2 · the AI answers (2.8 – 6.9) ============ */
+  tl.fromTo('#ans',{opacity:0,scale:.35},{opacity:1,scale:1,duration:.7,ease:'power3.out',immediateRender:false},2.8);
+  count($('#tot'),3.0,1.3,0,19500);
+  tl.fromTo('.row',{opacity:0,y:34},{opacity:1,y:0,duration:.6,ease:'power3.out',stagger:.14,immediateRender:false},3.1);
+  tl.set('#c1',{opacity:1},0);
+  inUp(C1,$('#c1'),3.6);
+  outUp(C1,$('#c1'),5.25);
+  shot(5.35,.85,1.9,PTS.btn.cx,PTS.btn.cy);
+  sigRing(6.15,PTS.btn,26,.35);
+  press($('#btnC'),6.75);
+
+  /* ============ ACT 3 · ✦ Tenvi does the asking (6.85 – 12.9) ============ */
+  tl.to(SL,{r:2300,duration:.8,ease:'power3.in'},6.85);
+  // SMS + email lift off the button and ride the top arc to Carlo
+  tl.set(['#smsMini','#mailMini'],{opacity:1},7.3);
+  tl.fromTo(['#smsMini','#mailMini'],{scale:0},{scale:1,duration:.4,ease:'back.out(2)',immediateRender:false,stagger:.06},7.3);
+  tl.to(MSG,{j:1,duration:.4,ease:'power2.out'},7.35);
+  tl.to(MSG,{th:315,duration:1.8,ease:'power2.inOut'},7.5);
+  tl.to(DRAW,{ab:1,duration:1.8,ease:'power2.inOut'},7.5);
+  tl.set(CAM,{f:0},7.4); tl.to(CAM,{k:1,duration:.4,ease:'power2.out'},7.45);
+  tl.to(CAM,{s:.72,duration:.8,ease:'power2.inOut'},7.5);
+  // landing frame at B: devices on the right, claim on the left
+  const BF={s:.95,fx:(PTS.phone.x+PTS.mail.x+PTS.mail.w)/2-370/.95,fy:ZB.y};
+  tl.set(CAM,{fx:BF.fx,fy:BF.fy},8.9);
+  tl.to(CAM,{s:BF.s,duration:.85,ease:'power2.inOut'},8.55);
+  tl.to(CAM,{k:0,duration:.6,ease:'power2.inOut'},8.95);
+  tl.to(MSG,{d:1,duration:.45,ease:'power2.inOut'},9.1);
+  tl.to(['#smsMini','#mailMini'],{scale:.4,opacity:0,duration:.25,ease:'power2.in'},9.45);
+  tl.fromTo('#smsBub',{opacity:0,scale:.8},{opacity:1,scale:1,duration:.35,ease:'back.out(1.6)',immediateRender:false},9.5);
+  {const o={n:0};tl.fromTo(o,{n:0},{n:smsK.length,duration:1.5,ease:'none',immediateRender:false,
+     onUpdate(){const n=Math.round(o.n);for(let i=0;i<smsK.length;i++)smsK[i].style.opacity=i<n?1:0;}},9.6);}
+  tl.fromTo('#mail',{scale:.6,y:40},{scale:1,y:0,duration:.6,ease:'power3.out',immediateRender:false},9.5);
+  tl.fromTo('#mail',{opacity:0},{opacity:1,duration:.15,ease:'none',immediateRender:false},9.5);
+  tl.fromTo('.mline',{opacity:0,y:18},{opacity:1,y:0,duration:.45,ease:'power3.out',stagger:.1,immediateRender:false},9.6);
+  tl.set('#c2',{opacity:1},0);
+  inWords(C2,$('#c2'),9.85);
+  outLeft(C2,$('#c2'),11.25);
+  shot(11.3,.75,1.55,PTS.sms.cx,PTS.sms.cy+30);
+  sigRing(11.95,PTS.amt,10,.45);
+  shot(12.85,.6,BF.s,BF.fx,BF.fy);
+
+  /* ============ ACT 4 · it comes back (13.0 – 16.0) ============ */
+  tl.fromTo(BUZZ,{a:0},{a:9,duration:.12,ease:'power2.out',immediateRender:false},13.0);
+  tl.to(BUZZ,{a:0,duration:.5,ease:'power2.in'},13.12);
+  tl.set('#rcpt',{opacity:1},13.15);
+  tl.fromTo('#rcpt',{scale:0},{scale:1,duration:.5,ease:'back.out(1.8)',immediateRender:false},13.15);
+  tl.to(RC,{j:1,duration:.4,ease:'power2.inOut'},13.45);
+  tl.to(RC,{th:-180,duration:1.5,ease:'power2.inOut'},13.65);
+  tl.set(CAM,{f:1},13.5); tl.to(CAM,{k:1,duration:.4,ease:'power2.out'},13.6);
+  tl.to(CAM,{s:.72,duration:.6,ease:'power2.inOut'},13.65);
+  tl.set(SL,{f:1},13.6); tl.to(SL,{r:0,duration:.85,ease:'power3.inOut'},13.75);
+  tl.set(CAM,{fx:PTS.row.cx-40,fy:PTS.row.cy+40},14.9);
+  tl.to(CAM,{s:1.3,duration:.8,ease:'power2.inOut'},14.6);
+  tl.to(CAM,{k:0,duration:.6,ease:'power2.inOut'},14.95);
+  tl.to(RC,{d:1,duration:.45,ease:'power2.inOut'},15.05);
+  tl.to('#rcpt',{scale:.25,opacity:0,duration:.25,ease:'power2.in'},15.4);
+  tl.to('#btnC',{opacity:0,scale:.8,duration:.2,ease:'power2.in'},15.45);
+  tl.fromTo('#paidC',{opacity:0,scale:.6},{opacity:1,scale:1,duration:.45,ease:'back.out(2)',immediateRender:false},15.5);
+  tl.to('#amtC',{opacity:.35,duration:.3},15.5);
+  count($('#tot'),15.55,.8,19500,14500,'power2.out');
+  tl.to(CAM,{s:1.38,duration:.9,ease:'sine.inOut'},15.4);
+
+  /* ============ ACT 5 · what do I own? (16.3 – 23.6) ============ */
+  tl.to('#tin',{y:-560,duration:.6,ease:'power3.inOut'},16.3);
+  tl.to(['#q1','#ans'],{opacity:0,duration:.45,ease:'power2.in'},16.35);
+  shot(16.3,.7,1.3,PTS.comp.cx,PTS.comp.cy-120);
+  typeTo('What do I own?',16.9,.75);
+  press($('#send'),17.75);
+  clearTyped(17.85,'What do I own?');
+  shot(17.85,.6,1.0,ZA.x,ZA.y-60);
+  // #tin is scrolled -560, so q2 (top:560) lands at the top of the fresh thread
+  tl.fromTo('#q2',{opacity:0,y:420,scale:.7},{opacity:1,y:0,scale:1,duration:.55,ease:'power3.out',immediateRender:false},17.85);
+  tl.fromTo('#dots2',{opacity:0,scale:.6},{opacity:1,scale:1,duration:.3,ease:'back.out(2)',immediateRender:false},18.15);
+  tl.to('#dots2',{opacity:0,duration:.2},18.55);
+  tl.set('#spark',{opacity:1},18.55);
+  tl.fromTo('#spark',{scale:0},{scale:1,duration:.35,ease:'back.out(2.2)',immediateRender:false},18.55);
+  tl.to(SP,{j:1,duration:.35,ease:'power2.out'},18.6);
+  tl.to(SP,{th:45,duration:1.55,ease:'power2.inOut'},18.75);
+  tl.to(DRAW,{ac:1,duration:1.55,ease:'power2.inOut'},18.75);
+  tl.set(CAM,{f:2},18.6); tl.to(CAM,{k:1,duration:.4,ease:'power2.out'},18.65);
+  tl.to(CAM,{s:.72,duration:.7,ease:'power2.inOut'},18.7);
+  const CF={s:1.04,fx:PTS.well.cx,fy:PTS.well.cy-40};
+  tl.set(CAM,{fx:CF.fx,fy:CF.fy},20.05);
+  tl.to(CAM,{s:CF.s,duration:.8,ease:'power2.inOut'},19.8);
+  tl.to(CAM,{k:0,duration:.6,ease:'power2.inOut'},20.1);
+  tl.to(SP,{d:1,duration:.4,ease:'power2.inOut'},20.15);
+  tl.to('#spark',{scale:3,opacity:0,duration:.4,ease:'power2.out'},20.45);
+  tl.fromTo('#well',{opacity:0,scale:.85},{opacity:1,scale:1,duration:.6,ease:'power3.out',immediateRender:false},20.4);
+  count($('#ptot'),20.55,1.4,0,9750000);
+  [['#aHouse',20.65],['#aLot',20.85],['#aCar',21.0]].forEach(([s,at])=>
+    tl.fromTo(s,{opacity:0,y:-110,rotation:-4},{opacity:1,y:0,rotation:0,duration:.7,ease:'back.out(1.5)',immediateRender:false},at));
+  tl.fromTo(['#pHouse','#pLot','#pCar'],{opacity:0,scale:.6},{opacity:1,scale:1,duration:.45,ease:'back.out(2)',stagger:.14,immediateRender:false},21.15);
+  tl.set('#c3',{opacity:1},0);
+  inLeft(C3,$('#c3'),21.2);
+  tl.fromTo('#doc',{opacity:0,x:-160,y:60,rotation:-6},{opacity:1,x:370,y:110,rotation:5,duration:.75,ease:'power3.out',immediateRender:false},22.05);
+  outDown(C3,$('#c3'),22.75);
+  const docF={x:PTS.doc.cx+370,y:PTS.doc.cy+110};
+  shot(22.8,.7,1.45,docF.x,docF.y+20);
+  tl.fromTo('#stamp',{opacity:0,scale:1.7,rotation:-14},{opacity:1,scale:1,rotation:-6,duration:.32,ease:'power4.in',immediateRender:false},23.35);
+  sigRing(23.7,{cx:PTS.stamp.cx+370,cy:PTS.stamp.cy+110,w:PTS.stamp.w,h:PTS.stamp.h},14,.3,'#92400E');
+
+  /* ============ ACT 6 · everything else (24.4 – 27.1) ============ */
+  const EF={s:1.0,fx:PTS.every.cx+340,fy:PTS.every.cy};
+  shot(24.4,.85,EF.s,EF.fx,EF.fy);
+  tl.fromTo('#every',{opacity:0,x:120},{opacity:1,x:0,duration:.7,ease:'power3.out',immediateRender:false},24.45);
+  count($('#nw'),24.7,1.5,0,8964700);
+  tl.fromTo('#f1',{opacity:0,y:30},{opacity:1,y:0,duration:.45,ease:'power3.out',immediateRender:false},24.8);
+  const flips=[['#t1','#f1','#t2','#f2',25.5],['#t2','#f2','#t3','#f3',26.1],['#t3','#f3','#t4','#f4',26.7]];
+  flips.forEach(([ta,fa,tb,fb,at])=>{
+    tl.to(ta,{yPercent:-110,duration:.38,ease:'power3.inOut'},at);
+    tl.fromTo(tb,{yPercent:110},{yPercent:0,duration:.38,ease:'power3.inOut',immediateRender:false},at);
+    tl.to(fa,{opacity:0,y:-24,duration:.25,ease:'power2.in'},at);
+    tl.fromTo(fb,{opacity:0,y:30},{opacity:1,y:0,duration:.4,ease:'power3.out',immediateRender:false},at+.14);});
+  tl.set('#c4',{opacity:1},0);
+  inDepth(C4,$('#c4'),25.0);
+  tl.to(CAM,{s:1.05,duration:2,ease:'sine.inOut'},25.25);
+  outLeft(C4,$('#c4'),27.0);
+
+  /* ============ ACT 7 · the arcs were the mark all along (27.1 – 30) ============ */
+  tl.to(CAM,{s:.098,fx:0,fy:0,duration:1.7,ease:'power3.inOut'},27.1);
+  tl.to(['#every','#well','#mail','#phone','#chat'],{scale:0,opacity:0,duration:.65,ease:'power3.in',stagger:.05},27.2);
+  tl.to(DRAW,{bc:1,duration:.75,ease:'power2.inOut'},27.4);
+  tl.to(RING,{w:300,c:1,duration:.65,ease:'power3.inOut'},28.0);
+  tl.set('#tile',{opacity:1},28.0);
+  tl.fromTo(TILE,{k:0},{k:1,duration:.65,ease:'back.out(1.1)',immediateRender:false},28.0);
+  {const L=$('#tee').getTotalLength();tl.set('#tee',{strokeDasharray:L,strokeDashoffset:L,opacity:1},28.3);
+   tl.to('#tee',{strokeDashoffset:0,duration:.5,ease:'power2.inOut'},28.3);}
+  tl.set('#fdot',{opacity:1},28.6);
+  tl.fromTo(TILE,{d:0},{d:1,duration:.5,ease:'back.out(2.4)',immediateRender:false},28.6);
+  tl.to(CAM,{fx:3265,duration:.75,ease:'power3.inOut'},28.65);
+  tl.set('#mark',{opacity:1},0);
+  inLeft(MK,$('#mark'),28.85,{dur:.8,st:.04});
+  tl.fromTo('#tag .w',{opacity:0,y:24,filter:'blur(8px)'},{opacity:1,y:0,filter:'blur(0px)',duration:.6,ease:'power3.out',stagger:.14,immediateRender:false},29.2);
+  tl.to(CAM,{s:.102,duration:1.6,ease:'sine.out'},29.4);
+  tl.to({},{duration:.01},DURATION-.01);
+}
+
+/* ================= render: pure function of tl.time() ================= */
+const arcs={ab:$('#arcAB'),ac:$('#arcAC'),bc:$('#arcBC')}, LEN={};
+for(const k in arcs){LEN[k]=arcs[k].getTotalLength();arcs[k].style.strokeDasharray=LEN[k];}
+const el={sms:$('#smsMini'),mail:$('#mailMini'),rc:$('#rcpt'),sp:$('#spark'),slate:$('#slate'),phIn:$('#phIn'),
+  br1:$('#br1'),br2:$('#br2'),sr1:$('#sr1'),sr2:$('#sr2'),g1:$('#g1'),g2:$('#g2'),grain:$('#grain'),
+  caret:$('#caret'),tile:$('#tile'),fdot:$('#fdot'),ring:$('#ring'),rings:[$('#arcAB'),$('#arcAC'),$('#arcBC')]};
+const mix=gsap.utils.interpolate('#3F6BF0','#FFFFFF');
+function travel(o,start,dockA,dockB,off=0){
+  const a=P(o.th,1500+off);let x=lerp(start.x,a.x,o.j),y=lerp(start.y,a.y,o.j);
+  return {x:lerp(x,dockA,o.d),y:lerp(y,dockB,o.d)};}
+function render(t){
+  if(!PTS.btn)return;
+  /* travellers */
+  const ms=travel(MSG,{x:PTS.btn.cx-40,y:PTS.btn.cy},PTS.smsDock.x,PTS.smsDock.y,-70);
+  const mm=travel(MSG,{x:PTS.btn.cx+40,y:PTS.btn.cy},PTS.mailDock.x,PTS.mailDock.y,70);
+  const rcS={x:PTS.phone.cx,y:PTS.phone.cy+120};
+  const rc=travel(RC,rcS,PTS.bw.cx,PTS.bw.cy);
+  const sp=travel(SP,{x:PTS.dots2.cx,y:PTS.dots2.cy-560},PTS.well.cx,PTS.well.cy);
+  el.sms.style.left=ms.x+'px';el.sms.style.top=ms.y+'px';
+  el.mail.style.left=mm.x+'px';el.mail.style.top=mm.y+'px';
+  el.rc.style.left=rc.x+'px';el.rc.style.top=rc.y+'px';
+  el.sp.style.left=sp.x+'px';el.sp.style.top=sp.y+'px';
+  /* camera: shot, optionally blended toward the traveller riding the arc */
+  let fx=CAM.fx,fy=CAM.fy;
+  if(CAM.k>0){const f=[P(MSG.th),P(RC.th),P(SP.th)][CAM.f|0];fx=lerp(fx,f.x,CAM.k);fy=lerp(fy,f.y,CAM.k);}
+  const s=CAM.s*(1+.006*Math.sin(t*.7));
+  world.style.transform=`translate(${960-fx*s}px,${540-fy*s}px) scale(${s})`;
+  cur={fx,fy,s};
+  /* arcs drawn by the journeys, then thickened into the TenviIcon ring */
+  arcs.ab.style.strokeDashoffset=LEN.ab*(1-DRAW.ab);
+  arcs.ac.style.strokeDashoffset=LEN.ac*(1-DRAW.ac);
+  arcs.bc.style.strokeDashoffset=LEN.bc*(1-DRAW.bc);
+  {const h=2143*TILE.k;el.tile.setAttribute('x',-h);el.tile.setAttribute('y',-h);el.tile.setAttribute('width',2*h);el.tile.setAttribute('height',2*h);el.tile.setAttribute('rx',1029*TILE.k);
+   el.fdot.setAttribute('r',193*TILE.d);}
+  el.ring.setAttribute('stroke-width',RING.w);el.ring.setAttribute('stroke',mix(RING.c));
+  /* slate field opened by "Remind", closed into the receipt */
+  let cx=960,cy=540;if(SL.f>0){cx=960+(rc.x-fx)*s;cy=540+(rc.y-fy)*s;}
+  el.slate.style.clipPath=`circle(${SL.r.toFixed(1)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`;
+  /* phone buzz (sinus, not random) */
+  el.phIn.style.transform=`translateX(${(Math.sin(t*95)*BUZZ.a).toFixed(2)}px)`;
+  /* background: giant ring segments rotate slowly, parallax against the camera */
+  const ps=Math.pow(s,.1),px=-fx*.012,py=-fy*.012;
+  el.br1.style.transform=`translate(${px}px,${py}px) scale(${ps}) rotate(${t*7}deg)`;
+  el.br2.style.transform=`translate(${px*1.8}px,${py*1.8}px) scale(${ps}) rotate(${-t*10}deg)`;
+  el.sr1.style.transform=`rotate(${t*6}deg)`;el.sr2.style.transform=`rotate(${-t*9}deg)`;
+  el.g1.style.transform=`translate(${Math.sin(t*.32)*70+px*2}px,${Math.cos(t*.27)*50}px)`;
+  el.g2.style.transform=`translate(${Math.cos(t*.29)*80}px,${Math.sin(t*.35)*60+py*2}px)`;
+  const k=Math.floor(t*12);el.grain.style.transform=`translate(${(k*37)%64-32}px,${(k*61)%64-32}px)`;
+  el.caret.style.opacity=(Math.floor(t*2.4)%2)?0:1;
+}
+
+/* ================= glue ================= */
+const stage=$('#stage');
+const fit=()=>{const sc=Math.min(innerWidth/1920,innerHeight/1080);stage.style.transform=`translate(-50%,-50%) scale(${sc})`;};
+addEventListener('resize',fit);fit();
+const clock=$('#clock'),scrub=$('#scrub'),btn=$('#btn-play');let scrubbing=false;
+(function frame(){const t=tl.time();render(t);clock.textContent=t.toFixed(2)+'s';
+  if(!scrubbing)scrub.value=String(t/DURATION*1000);requestAnimationFrame(frame);})();
+const toggle=()=>{if(tl.paused()||tl.progress()>=1){if(tl.progress()>=1)tl.progress(0);tl.play();btn.textContent='Pause';}
+  else{tl.pause();btn.textContent='Play';}};
+btn.onclick=toggle;
+$('#btn-restart').onclick=()=>{tl.pause(0);tl.play();btn.textContent='Pause';};
+scrub.addEventListener('pointerdown',()=>{scrubbing=true;tl.pause();btn.textContent='Play';});
+addEventListener('pointerup',()=>scrubbing=false);
+scrub.addEventListener('input',()=>{tl.pause();tl.time(scrub.value/1000*DURATION);});
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();toggle();}
+  if(/^[rR]$/.test(e.key)){tl.pause(0);tl.play();}if(/^[hH]$/.test(e.key))$('#ui').classList.toggle('on');});
+if(Q.has('debug'))$('#ui').classList.add('on');
+tl.eventCallback('onComplete',()=>{tl.play(0);});
+const seek=t=>{tl.pause();tl.time(t,false);if(gsap.ticker.tick)gsap.ticker.tick();render(t);};
+window.OPENER={tl,DURATION,seek,W,H,ready:false};
+document.fonts.ready.then(()=>{build();tl.time(0);render(0);window.OPENER.ready=true;if(!Q.has('clean'))tl.play(0);});
+</script>
+</body>
+</html>

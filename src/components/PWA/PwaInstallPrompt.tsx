@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
 import { TenviIcon } from '@/components/ui/TenviIcon';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ import {
 } from '@/components/ui/dialog';
 
 export function PwaInstallPrompt() {
+  const pathname = usePathname();
   const {
     isMounted,
     isStandalone,
@@ -34,7 +36,7 @@ export function PwaInstallPrompt() {
 
   const [iosDialogOpen, setIosDialogOpen] = useState(false);
 
-  if (!isMounted || isStandalone || isDismissed || !canInstall) {
+  if (pathname?.startsWith('/remit') || !isMounted || isStandalone || isDismissed || !canInstall) {
     return null;
   }
 
