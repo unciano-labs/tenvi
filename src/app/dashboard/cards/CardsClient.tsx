@@ -286,8 +286,8 @@ export function CardsClient({
       }
 
       // Default: sort by nearest payment due date
-      const dueA = calculateNextDueDate(a.due_day).daysRemaining;
-      const dueB = calculateNextDueDate(b.due_day).daysRemaining;
+      const dueA = calculateNextDueDate(a).daysRemaining;
+      const dueB = calculateNextDueDate(b).daysRemaining;
       return dueA - dueB;
     });
 

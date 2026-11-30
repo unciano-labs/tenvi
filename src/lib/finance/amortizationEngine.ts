@@ -4,7 +4,13 @@
  * installment schedule generation, and status summarization.
  */
 
-import { clampMonthEndDay } from './dateResolver';
+import {
+  clampMonthEndDay,
+  resolveCycleDueDate,
+  shiftToNextBankingDayUTC,
+  formatISODateUTC,
+  type DueDateMode,
+} from './dateResolver';
 import { calculateSplitShares } from './calculations';
 
 export interface AmortizationScheduleRow {
@@ -46,6 +52,9 @@ export interface InstallmentScheduleOptions {
   monthlyInterestRate?: number | null;
   cardStatementDay?: number | null;
   cardDueDay?: number | null;
+  cardDueDateMode?: DueDateMode | null;
+  cardPaymentDueDays?: number | null;
+  cardShiftWeekendDueDate?: boolean | null;
   asOfDate?: string;
   paidInstallmentNumbers?: number[];
   paidCount?: number;
@@ -172,6 +181,10 @@ export function calculateAmortizationSchedule(params: {
   firstPaymentDate?: string | null;
   paidInstallmentNumbers?: number[] | null;
   asOfDate?: string;
+  cardStatementDay?: number | null;
+  cardDueDateMode?: DueDateMode | null;
+  cardPaymentDueDays?: number | null;
+  cardShiftWeekendDueDate?: boolean | null;
 }): AmortizationSummary {
   const principal = Math.max(0, Number(params.principal || 0));
   const termMonths = Math.max(0, Math.round(Number(params.termMonths || 0)));
@@ -248,8 +261,38 @@ export function calculateAmortizationSchedule(params: {
     const cycleYear = startCycleYear + Math.floor((startCycleMonth + monthOffset) / 12);
     const cycleMonth = (startCycleMonth + monthOffset) % 12;
 
-    const clampedDay = clampMonthEndDay(cycleYear, cycleMonth, dueDay);
-    const dueDate = `${cycleYear}-${String(cycleMonth + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+    let dueDate: string;
+    if (
+      params.cardStatementDay &&
+      params.cardDueDateMode === 'days_after_statement' &&
+      params.cardPaymentDueDays
+    ) {
+      let stmtYear = cycleYear;
+      let stmtMonth = cycleMonth;
+      if (dueDay <= params.cardStatementDay) {
+        stmtMonth -= 1;
+        if (stmtMonth < 0) {
+          stmtMonth = 11;
+          stmtYear -= 1;
+        }
+      }
+      const resolved = resolveCycleDueDate(stmtYear, stmtMonth, {
+        statementDay: params.cardStatementDay,
+        dueDay,
+        dueDateMode: params.cardDueDateMode,
+        paymentDueDays: params.cardPaymentDueDays,
+        shiftWeekendDueDate: params.cardShiftWeekendDueDate ?? true,
+      });
+      dueDate = resolved.dueDate;
+    } else {
+      const clampedDay = clampMonthEndDay(cycleYear, cycleMonth, dueDay);
+      if (params.cardShiftWeekendDueDate) {
+        const shifted = shiftToNextBankingDayUTC(cycleYear, cycleMonth, clampedDay, true);
+        dueDate = formatISODateUTC(shifted.dateObj);
+      } else {
+        dueDate = `${cycleYear}-${String(cycleMonth + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+      }
+    }
 
     let interestAmount = 0;
     let principalAmount = 0;
@@ -384,18 +427,14 @@ export function generateInstallmentSchedule(
       statementDateStr = `${stmtDateObj.getFullYear()}-${String(stmtDateObj.getMonth() + 1).padStart(2, '0')}-${String(stmtDateObj.getDate()).padStart(2, '0')}`;
 
       // Card payment due date for that statement:
-      let dueMonth = stmtMonth;
-      let dueYear = stmtYear;
-      if (effectiveDueDay <= clampedStmtDay) {
-        dueMonth += 1;
-        if (dueMonth > 11) {
-          dueMonth = 0;
-          dueYear += 1;
-        }
-      }
-      const clampedDue = clampMonthEndDay(dueYear, dueMonth, effectiveDueDay);
-      const dueDateObj = new Date(dueYear, dueMonth, clampedDue);
-      dueDateStr = `${dueDateObj.getFullYear()}-${String(dueDateObj.getMonth() + 1).padStart(2, '0')}-${String(dueDateObj.getDate()).padStart(2, '0')}`;
+      const resolved = resolveCycleDueDate(stmtYear, stmtMonth, {
+        statementDay: cardStatementDay,
+        dueDay: effectiveDueDay,
+        dueDateMode: options?.cardDueDateMode ?? 'fixed_day',
+        paymentDueDays: options?.cardPaymentDueDays ?? null,
+        shiftWeekendDueDate: options?.cardShiftWeekendDueDate ?? false,
+      });
+      dueDateStr = resolved.dueDate;
     } else {
       const targetMonth = startMonth + i;
       const targetYear = startYear + Math.floor(targetMonth / 12);

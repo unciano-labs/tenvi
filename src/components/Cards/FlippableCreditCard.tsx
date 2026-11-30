@@ -98,7 +98,7 @@ export function FlippableCreditCard({
       : Math.max(0, creditLimit - totalUsed);
 
   const usagePct = creditLimit > 0 ? Math.min(100, Math.round((totalUsed / creditLimit) * 100)) : 0;
-  const dueDateInfo = calculateNextDueDate(card.due_day);
+  const dueDateInfo = calculateNextDueDate(card);
   const billedBalance = dueDetails
     ? dueDetails.amountDue
     : card.latest_statement
@@ -529,7 +529,9 @@ export function FlippableCreditCard({
               <div className="text-right">
                 <span className="text-white/65 block text-[11px]">Pay by</span>
                 <span className="font-semibold text-white text-xs">
-                  {getOrdinalSuffix(card.due_day)} of month
+                  {card.due_date_mode === 'days_after_statement' && card.payment_due_days
+                    ? `${card.payment_due_days}d after bill`
+                    : `${getOrdinalSuffix(card.due_day)} of month`}
                 </span>
               </div>
             </div>

@@ -97,11 +97,14 @@ export async function createLoanAction(data: any) {
   // 1. Fetch linked card details if creditCardId is provided
   let cardStatementDay: number | null = null;
   let cardDueDay: number | null = null;
+  let cardDueDateMode: 'fixed_day' | 'days_after_statement' | null = null;
+  let cardPaymentDueDays: number | null = null;
+  let cardShiftWeekendDueDate: boolean | null = null;
 
   if (creditCardId) {
     const { data: card } = await supabase
       .from('bili_credit_cards')
-      .select('id, statement_day, due_day')
+      .select('id, statement_day, due_day, due_date_mode, payment_due_days, shift_weekend_due_date')
       .eq('id', creditCardId)
       .eq('website_id', WEBSITE_ID)
       .eq('user_id', user.id)
@@ -110,6 +113,9 @@ export async function createLoanAction(data: any) {
     if (card) {
       cardStatementDay = Number(card.statement_day);
       cardDueDay = Number(card.due_day);
+      cardDueDateMode = (card.due_date_mode as 'fixed_day' | 'days_after_statement') || 'fixed_day';
+      cardPaymentDueDays = card.payment_due_days ? Number(card.payment_due_days) : null;
+      cardShiftWeekendDueDate = card.shift_weekend_due_date ?? true;
     }
   }
 
@@ -230,6 +236,9 @@ export async function createLoanAction(data: any) {
         monthlyInterestRate: interestRate,
         cardStatementDay,
         cardDueDay,
+        cardDueDateMode,
+        cardPaymentDueDays,
+        cardShiftWeekendDueDate,
       }
     );
     const installmentRows = generatedSchedule.map((item) => ({
@@ -636,7 +645,9 @@ export async function setupLoanInstallmentsAction({
   // 1. Fetch loan with linked card
   const { data: loan, error: loanErr } = await supabase
     .from('bili_loans')
-    .select('*, credit_card:bili_credit_cards(id, statement_day, due_day)')
+    .select(
+      '*, credit_card:bili_credit_cards(id, statement_day, due_day, due_date_mode, payment_due_days, shift_weekend_due_date)'
+    )
     .eq('id', loanId)
     .eq('website_id', WEBSITE_ID)
     .eq('user_id', user.id)
@@ -654,6 +665,12 @@ export async function setupLoanInstallmentsAction({
   // Card statement and due days if swiped on a card
   const cardStatementDay = loan.credit_card?.statement_day ? Number(loan.credit_card.statement_day) : null;
   const cardDueDay = loan.credit_card?.due_day ? Number(loan.credit_card.due_day) : null;
+  const cardDueDateMode =
+    (loan.credit_card?.due_date_mode as 'fixed_day' | 'days_after_statement') || null;
+  const cardPaymentDueDays = loan.credit_card?.payment_due_days
+    ? Number(loan.credit_card.payment_due_days)
+    : null;
+  const cardShiftWeekendDueDate = loan.credit_card?.shift_weekend_due_date ?? null;
   const effectiveDueDay = cardDueDay ? cardDueDay : Math.max(1, Math.min(31, Number(monthlyDueDay) || 15));
 
   // Calculate amount to finance (deducting downpayment if any)
@@ -686,6 +703,9 @@ export async function setupLoanInstallmentsAction({
       monthlyInterestRate: interestRate,
       cardStatementDay,
       cardDueDay,
+      cardDueDateMode,
+      cardPaymentDueDays,
+      cardShiftWeekendDueDate,
     }
   );
 
@@ -848,11 +868,16 @@ export async function updateLoanAction(data: any) {
   // 2. Fetch linked card details if creditCardId is provided
   let cardStatementDay: number | null = null;
   let cardDueDay: number | null = null;
+  let cardDueDateMode: 'fixed_day' | 'days_after_statement' | null = null;
+  let cardPaymentDueDays: number | null = null;
+  let cardShiftWeekendDueDate: boolean | null = null;
 
   if (creditCardId) {
     const { data: card } = await supabase
       .from('bili_credit_cards')
-      .select('id, name, bank_name, statement_day, due_day')
+      .select(
+        'id, name, bank_name, statement_day, due_day, due_date_mode, payment_due_days, shift_weekend_due_date'
+      )
       .eq('id', creditCardId)
       .eq('website_id', WEBSITE_ID)
       .eq('user_id', user.id)
@@ -861,6 +886,9 @@ export async function updateLoanAction(data: any) {
     if (card) {
       cardStatementDay = Number(card.statement_day);
       cardDueDay = Number(card.due_day);
+      cardDueDateMode = (card.due_date_mode as 'fixed_day' | 'days_after_statement') || 'fixed_day';
+      cardPaymentDueDays = card.payment_due_days ? Number(card.payment_due_days) : null;
+      cardShiftWeekendDueDate = card.shift_weekend_due_date ?? true;
     }
   }
 
@@ -971,6 +999,9 @@ export async function updateLoanAction(data: any) {
         monthlyInterestRate: interestRate,
         cardStatementDay,
         cardDueDay,
+        cardDueDateMode,
+        cardPaymentDueDays,
+        cardShiftWeekendDueDate,
       }
     );
 

@@ -18,6 +18,7 @@ import {
   groupTransactionsByStatementDate,
   calculateCardDueDetails,
   getDueSoonCardItems,
+  calculateNextDueDate,
 } from './calculations';
 
 describe('TNV-015: getTodayManila()', () => {
@@ -1308,6 +1309,101 @@ describe('calculateCardDueDetails & getDueSoonCardItems (Due Date & Deletion Syn
 
     const dueSoonList = getDueSoonCardItems([rcbcCard], {}, [], [], [liability], refDateNov4);
     expect(dueSoonList.find((c) => c.cardId === 'card-rcbc')).toBeUndefined();
+  });
+});
+
+describe('Dynamic Credit Card Due Dates (N days + weekend banking-day shift)', () => {
+  const dynamicCard = {
+    id: 'card-bpi-dynamic',
+    name: 'Amore Cashback',
+    bank_name: 'BPI',
+    last_4: '8888',
+    statement_day: 15,
+    due_day: 5,
+    due_date_mode: 'days_after_statement' as const,
+    payment_due_days: 20,
+    shift_weekend_due_date: true,
+  };
+
+  it('keeps the shifted Monday due date active when today is Sunday between raw weekend date and Monday', () => {
+    // Nov 15, 2026 + 20 days = Dec 5, 2026 (Saturday) -> shifted to Mon Dec 7, 2026.
+    // On Sunday Dec 6, 2026, next due date MUST be Dec 7 (1 day remaining), NOT January!
+    const sundayDec6 = new Date(Date.UTC(2026, 11, 6));
+    const info = calculateNextDueDate(dynamicCard, sundayDec6);
+
+    expect(info.nextDueDate.toISOString().split('T')[0]).toBe('2026-12-07');
+    expect(info.rawDueDate?.toISOString().split('T')[0]).toBe('2026-12-05');
+    expect(info.wasShiftedFromWeekend).toBe(true);
+    expect(info.daysRemaining).toBe(1);
+    expect(info.label).toBe('Due tomorrow');
+  });
+
+  it('preserves legacy fixed-day number signature backward compatibility', () => {
+    const nov20 = new Date(Date.UTC(2026, 10, 20));
+    const info = calculateNextDueDate(5, nov20);
+    expect(info.nextDueDate.toISOString().split('T')[0]).toBe('2026-12-05');
+    expect(info.wasShiftedFromWeekend).toBe(false);
+  });
+
+  it('computes distinct monthly due dates across 28/30/31-day cycles and weekend shifts in statement groups', () => {
+    const refDateDec1 = new Date(2026, 11, 1); // Dec 1, 2026
+    const groups = groupTransactionsByStatementDate(
+      [],
+      15,
+      5,
+      refDateDec1,
+      12,
+      [],
+      [],
+      {
+        dueDateMode: 'days_after_statement',
+        paymentDueDays: 20,
+        shiftWeekendDueDate: true,
+      }
+    );
+
+    const novCycle = groups.find((g) => g.statementKey === '2026-11');
+    const decCycle = groups.find((g) => g.statementKey === '2026-12');
+    const octCycle = groups.find((g) => g.statementKey === '2026-10');
+
+    // Nov 15 + 20d = Dec 5 (Sat) -> Mon Dec 7
+    expect(novCycle?.rawDueDate).toBe('2026-12-05');
+    expect(novCycle?.dueDate).toBe('2026-12-07');
+    expect(novCycle?.wasShiftedFromWeekend).toBe(true);
+
+    // Dec 15 + 20d = Jan 4 (Mon)
+    expect(decCycle?.rawDueDate).toBe('2027-01-04');
+    expect(decCycle?.dueDate).toBe('2027-01-04');
+    expect(decCycle?.wasShiftedFromWeekend).toBe(false);
+
+    // Oct 15 + 20d = Nov 4 (Wed)
+    expect(octCycle?.dueDate).toBe('2026-11-04');
+    expect(octCycle?.wasShiftedFromWeekend).toBe(false);
+  });
+
+  it('evaluates billed statement due urgency against the shifted Monday banking day in calculateCardDueDetails', () => {
+    // Transaction on Nov 10 -> billed on Nov 15 cutoff -> due Dec 5 (Sat) -> shifted to Mon Dec 7
+    // On Sunday Dec 6, daysRemaining is 1 (urgent) and amountDue is 3200
+    const sundayDec6 = new Date(Date.UTC(2026, 11, 6));
+    const transactions = [
+      {
+        id: 'tx-nov-10',
+        credit_card_id: 'card-bpi-dynamic',
+        amount: 3200,
+        kind: 'expense',
+        occurred_on: '2026-11-10',
+        deleted_at: null,
+      },
+    ];
+
+    const details = calculateCardDueDetails(dynamicCard, null, transactions, [], [], sundayDec6);
+    expect(details.amountDue).toBe(3200);
+    expect(details.dueDate).toBe('2026-12-07');
+    expect(details.rawDueDate).toBe('2026-12-05');
+    expect(details.wasShiftedFromWeekend).toBe(true);
+    expect(details.daysRemaining).toBe(1);
+    expect(details.urgency).toBe('urgent');
+    expect(details.isDueSoon).toBe(true);
   });
 });
 

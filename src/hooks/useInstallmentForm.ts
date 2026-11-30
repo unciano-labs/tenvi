@@ -293,6 +293,9 @@ export function useInstallmentForm(options: UseInstallmentFormOptions = {}) {
       transactionDate: transactionDate || new Date().toISOString().split('T')[0],
       dueDay: effectiveDueDay,
       statementDay: targetCard?.statement_day || null,
+      dueDateMode: targetCard?.due_date_mode || null,
+      paymentDueDays: targetCard?.payment_due_days ?? null,
+      shiftWeekendDueDate: targetCard ? (targetCard.shift_weekend_due_date ?? true) : false,
     });
   }, [firstBillingMonth, firstPaymentDate, transactionDate, effectiveDueDay, targetCard]);
 
@@ -358,6 +361,10 @@ export function useInstallmentForm(options: UseInstallmentFormOptions = {}) {
       isAmortizationOverridden,
       firstPaymentDate: resolvedFirstPaymentDate,
       monthlyDueDay: effectiveDueDay,
+      cardStatementDay: targetCard?.statement_day || null,
+      cardDueDateMode: targetCard?.due_date_mode || null,
+      cardPaymentDueDays: targetCard?.payment_due_days ?? null,
+      cardShiftWeekendDueDate: targetCard ? (targetCard.shift_weekend_due_date ?? true) : false,
       paidInstallmentNumbers: manualPaidNumbers,
     });
   }, [
@@ -369,6 +376,7 @@ export function useInstallmentForm(options: UseInstallmentFormOptions = {}) {
     isAmortizationOverridden,
     resolvedFirstPaymentDate,
     effectiveDueDay,
+    targetCard,
     manualPaidNumbers,
   ]);
 

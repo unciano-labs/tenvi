@@ -92,6 +92,8 @@ export interface CardDueDetails {
   statementId?: string;
   dueDate: string;
   dueDateFormatted: string;
+  rawDueDate?: string;
+  wasShiftedFromWeekend?: boolean;
   cycleEnd?: string;
   daysRemaining: number;
   amountDue: number;
@@ -118,6 +120,8 @@ export interface CardStatement {
   updated_at: string;
 }
 
+export type CreditCardDueDateMode = 'fixed_day' | 'days_after_statement';
+
 export interface CreditCard {
   id: string;
   website_id: string;
@@ -128,6 +132,9 @@ export interface CreditCard {
   credit_limit: number;
   statement_day: number;
   due_day: number;
+  due_date_mode?: CreditCardDueDateMode;
+  payment_due_days?: number | null;
+  shift_weekend_due_date?: boolean;
   color_theme: string;
   color?: string;
   is_active: boolean;

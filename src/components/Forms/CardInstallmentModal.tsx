@@ -245,7 +245,10 @@ export function CardInstallmentModal({
                     {targetCard ? `${targetCard.bank_name} ${targetCard.name}` : 'Select Card'}
                   </p>
                   <p className="text-muted-foreground text-2xs truncate">
-                    {targetCard?.last_4 ? `Card ending in •••• ${targetCard.last_4}` : ''} • Bill Day {targetCard?.statement_day || 1} • Due Day {targetCard?.due_day || 15}
+                    {targetCard?.last_4 ? `Card ending in •••• ${targetCard.last_4}` : ''} • Bill Day {targetCard?.statement_day || 1} •{' '}
+                    {targetCard?.due_date_mode === 'days_after_statement' && targetCard?.payment_due_days
+                      ? `Due ${targetCard.payment_due_days}d after bill`
+                      : `Due Day ${targetCard?.due_day || 15}`}
                   </p>
                 </div>
               </div>
@@ -260,7 +263,11 @@ export function CardInstallmentModal({
                   >
                     {creditCards.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.bank_name} - {c.name} (Due {c.due_day || 15}th)
+                        {c.bank_name} - {c.name} (
+                        {c.due_date_mode === 'days_after_statement' && c.payment_due_days
+                          ? `${c.payment_due_days}d after bill`
+                          : `Due ${c.due_day || 15}th`}
+                        )
                       </option>
                     ))}
                   </select>
