@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "audit-ai-design-slop": {
+      "source": "MengTo/Skills",
+      "sourceType": "github",
+      "skillPath": "agent-skills/ui/audit-ai-design-slop/SKILL.md",
+      "computedHash": "9e029607aaae049e80135af43be248d0b60394b6e2ca85426e6878765613029c"
+    }
+  }
+}

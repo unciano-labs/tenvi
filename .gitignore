@@ -56,3 +56,7 @@ yarn-error.log*
 supabase/.temp/
 
 
+
+# Promo video files (large binary assets — do not commit)
+promo/**/*.mp4
+*.mp4

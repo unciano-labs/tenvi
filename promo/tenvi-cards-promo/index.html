@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<!-- Made with the Bang Motion skill by Bang Tutorial (https://youtube.com/bangtutorial) - MIT -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tenvi Cards Promo</title>
+<!--
+  STYLE BRIEF (approved 2026-11-09)
+  Theme + feel        : Tenvi cards & savings · playful, personal, never late
+  Concept             : object relay — one card carried through every act
+                        candidates: object relay ✔ / before–after divider / one continuous wallet shot
+  Structure           : object relay · 6 acts · grey card being filled in / swatches + patterns flood the background /
+                        savings cards join the stack / card flips, due date breaks off as a calendar /
+                        SMS + email arrive / the card stack folds into the Tenvi icon ·
+                        card already being filled in on frame 1 · logo born from the last object
+  Palette             : app CARD_ACCENTS — cobalt #2563eb/#1e3a8a, emerald #065f46 + mint #34d399, violet #7c3aed,
+                        amber #f59e0b (due warning), red/orange/lime/teal swatches · ink #1E293B (TenviIcon tile) ·
+                        off-white #F6F4EF (derived: lets the accents pop)
+  Fonts               : Bricolage Grotesque (claims) / Geist (product UI + wordmark)
+  Emphasis            : colour — the key word takes the card's current accent
+  Background          : poster colour-block; fields flood out of the object that triggered them
+  Background motion   : the app's own card patterns (Contour, Waves, Sunburst) at giant scale, breathing/drifting
+  Surface             : solid field + inner light + live grain
+  Signature motion    : 3D card flip — every change happens as the card flips
+  Special moment      : swatch scrub snaps card + world through six colours, then the Contour pattern spills off the card
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<style>
+:root{
+  --paper:#F6F4EF; --ink:#1E293B; --muted:#5A6A85; --primary:#3F6BF0;
+  --cobalt:#2563eb; --mint:#34d399; --amber:#f59e0b;
+  --shadow-card:0 50px 90px -40px rgba(20,24,40,.45),0 10px 24px rgba(20,24,40,.10);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:#E7E4DC;overflow:hidden;font-family:"Geist",system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+#stage{position:fixed;left:50%;top:50%;width:1920px;height:1080px;transform:translate(-50%,-50%);overflow:hidden;background:var(--paper)}
+
+/* ---------- background fields (outside the camera) ---------- */
+.field{position:absolute;inset:0;overflow:hidden}
+#fPaper{background:radial-gradient(70% 80% at 30% 20%,#FFFDF8 0%,var(--paper) 55%,#EDE9E0 100%)}
+#fCobalt{background:radial-gradient(80% 90% at 25% 15%,#3B7BFF 0%,#2563eb 45%,#1D4FCC 100%);clip-path:circle(0px at 50% 50%)}
+#fMint{background:radial-gradient(80% 90% at 70% 15%,#5EE6B4 0%,#34d399 45%,#22B886 100%);clip-path:circle(0px at 50% 50%)}
+#fAmber{background:radial-gradient(80% 90% at 80% 10%,#FFC24A 0%,#f59e0b 50%,#E58A06 100%);clip-path:circle(0px at 50% 50%)}
+#fEnd{background:radial-gradient(70% 80% at 30% 20%,#FFFDF8 0%,var(--paper) 55%,#EDE9E0 100%);clip-path:circle(0px at 50% 50%)}
+.giant{position:absolute;left:50%;top:50%;width:1920px;height:1212px;margin:-606px 0 0 -960px;overflow:visible}
+#grain{position:absolute;inset:-64px;pointer-events:none;opacity:.12;mix-blend-mode:overlay;z-index:30}
+
+/* ---------- world (camera rig) ---------- */
+#world{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;will-change:transform}
+.z{position:absolute}
+
+/* card */
+.cw{position:absolute;width:640px;height:404px;perspective:1800px;--face:#334155}
+.c3d{position:absolute;inset:0;transform-style:preserve-3d}
+.face{position:absolute;inset:0;border-radius:30px;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  background:var(--face);color:#fff;box-shadow:var(--shadow-card)}
+.back{transform:rotateY(180deg)}
+.pt{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.c-bank{position:absolute;left:38px;top:34px;font-size:20px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.82}
+.c-name{position:absolute;left:38px;top:64px;font-size:36px;font-weight:650;letter-spacing:-.01em}
+.c-chip{position:absolute;left:38px;top:160px;width:76px;height:56px;border-radius:12px;background:#F2C14E;overflow:hidden}
+.c-chip i{position:absolute;left:0;right:0;height:2px;background:rgba(120,80,0,.35)}
+.c-dig{position:absolute;left:38px;bottom:42px;font-size:34px;font-weight:600;letter-spacing:.08em}
+.c-kind{position:absolute;right:38px;bottom:46px;font-size:19px;font-weight:500;opacity:.8}
+.cv:empty{display:inline-block;background:rgba(255,255,255,.16);border-radius:8px;height:.9em;vertical-align:middle}
+.stripe{position:absolute;left:0;right:0;top:44px;height:66px;background:rgba(0,0,0,.42)}
+.bk{position:absolute;left:38px;right:38px;top:150px;display:grid;grid-template-columns:1fr 1fr;gap:18px 30px}
+.bk .l{font-size:18px;opacity:.75;font-weight:500}
+.bk .v{font-size:30px;font-weight:650;margin-top:2px}
+#dueChip{display:inline-flex;align-items:center;gap:10px;background:#fff;color:var(--ink);border-radius:16px;padding:6px 16px 6px 12px;margin-top:4px;font-size:28px;font-weight:700}
+#dueChip i{width:14px;height:14px;border-radius:50%;background:var(--amber)}
+
+/* add-card form */
+#form{left:150px;top:290px;width:600px;height:690px;background:#fff;border-radius:38px;box-shadow:var(--shadow-card);padding:38px 40px}
+.f-t{font-size:32px;font-weight:700;letter-spacing:-.01em;margin-bottom:22px}
+.fl{margin-bottom:16px}
+.fl .l{font-size:18px;color:var(--muted);font-weight:500;margin-bottom:7px}
+.fl .in{height:62px;border-radius:18px;background:#F1F3F7;display:flex;align-items:center;padding:0 22px;font-size:25px;font-weight:550}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+#save{margin-top:8px;height:66px;border-radius:20px;background:var(--primary);color:#fff;display:grid;place-items:center;font-size:24px;font-weight:650}
+
+/* picker */
+#picker{left:510px;top:770px;width:900px;height:210px;background:#fff;border-radius:36px;box-shadow:var(--shadow-card);padding:30px 36px;opacity:0}
+.sw{display:flex;gap:22px;align-items:center;position:relative}
+.sw b{width:54px;height:54px;border-radius:50%;flex:none}
+#selRing{position:absolute;left:0;top:-7px;width:68px;height:68px;margin-left:-7px;border-radius:50%;box-shadow:0 0 0 4px var(--ink);opacity:0}
+.pc{display:flex;gap:14px;margin-top:24px}
+.pc span{height:52px;padding:0 24px;border-radius:26px;background:#F1F3F7;display:grid;place-items:center;font-size:21px;font-weight:600;color:var(--muted)}
+.tap{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(255,255,255,.55);
+  box-shadow:0 0 0 3px rgba(30,41,59,.55),0 10px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none}
+
+/* calendar tile */
+#cal{left:780px;top:330px;width:360px;height:420px;background:#fff;border-radius:44px;box-shadow:var(--shadow-card);overflow:hidden;opacity:0}
+.cal-h{height:96px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:36px;font-weight:700;letter-spacing:.06em}
+.cal-d{text-align:center;font-family:"Bricolage Grotesque",sans-serif;font-size:190px;font-weight:700;line-height:1.05;letter-spacing:-.04em;margin-top:6px}
+.cal-c{text-align:center;font-size:28px;font-weight:650;color:#B45309;margin-top:-8px}
+#cnt{display:inline-block;min-width:1ch}
+
+/* phone + mail */
+#phone{left:300px;top:250px;width:420px;height:880px;opacity:0}
+.ph-in{position:absolute;inset:0;background:#0F172A;border-radius:72px;padding:16px;box-shadow:var(--shadow-card)}
+.scr{position:relative;width:100%;height:100%;background:#F8FAFC;border-radius:58px;overflow:hidden}
+.sbar{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 40px;font-size:21px;font-weight:650}
+.notch{position:absolute;left:50%;top:16px;width:120px;height:34px;margin-left:-60px;background:#0F172A;border-radius:20px}
+.p-hdr{display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 0 16px;background:#EFF2F7}
+.p-av{width:70px;height:70px;border-radius:50%;background:#C9D2E1;display:grid;place-items:center}
+.p-av svg{width:38px;height:38px}
+.p-name{font-size:20px;font-weight:600}
+.p-meta{text-align:center;font-size:16px;color:var(--muted);font-weight:500;margin:18px 0 10px}
+#sms{margin:0 20px;width:340px;background:#E6EAF1;border-radius:26px 26px 26px 10px;padding:16px 20px;font-size:19.5px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:450;opacity:0}
+#sms .k{opacity:0}
+#sms .hlL{border-radius:6px;transition:none}
+#mail{left:800px;top:330px;width:700px;height:560px;background:#fff;border-radius:38px;box-shadow:var(--shadow-card);padding:34px 38px;opacity:0}
+.m-top{display:flex;align-items:center;gap:16px}
+.m-ic{width:62px;height:62px;border-radius:18px;background:var(--ink);display:grid;place-items:center;flex:none}
+.m-ic svg{width:44px;height:44px}
+.m-from{font-size:24px;font-weight:650}
+.m-to{font-size:18px;color:var(--muted);font-weight:500;margin-top:2px}
+.m-time{margin-left:auto;font-size:18px;color:var(--muted);font-weight:500;align-self:flex-start;margin-top:6px}
+.m-subj{font-size:28px;font-weight:650;line-height:1.28;margin:24px 0 16px;letter-spacing:-.01em}
+.m-body{font-size:20px;line-height:1.5;color:#334155;font-weight:450}
+.m-body p{margin-bottom:10px}
+.m-list{background:#FFF7E6;border-radius:20px;padding:14px 20px;margin:4px 0 14px}
+.m-list div{white-space:nowrap}
+.m-list b{font-weight:650;color:var(--ink)}
+.m-sign{color:var(--muted);font-size:18px}
+.mline{opacity:0}
+.mini{position:absolute;opacity:0;background:#fff;box-shadow:0 18px 40px -12px rgba(0,0,0,.35);display:grid;place-items:center}
+#smsMini{width:140px;height:70px;border-radius:24px 24px 24px 8px;grid-auto-flow:column;gap:8px}
+#smsMini i{width:12px;height:12px;border-radius:50%;background:var(--muted)}
+#mailMini{width:116px;height:84px;border-radius:18px}
+#mailMini svg{width:58px;height:58px}
+
+/* finale icon */
+#ring,#tee,#fdot{opacity:0}
+
+/* ---------- HUD ---------- */
+#hud{position:absolute;inset:0;pointer-events:none;z-index:20}
+.claim{position:absolute;font-family:"Bricolage Grotesque",sans-serif;font-optical-sizing:auto;font-weight:650;letter-spacing:-.035em;line-height:1;color:var(--ink);white-space:nowrap}
+.claim .ln{display:block}
+.wd{display:inline-block;white-space:nowrap}
+.ch{display:inline-block;opacity:0;will-change:transform,opacity,filter}
+#c1{left:150px;top:118px;font-size:112px}
+#c2{left:0;right:0;top:66px;text-align:center;font-size:104px}
+#c3{left:0;right:0;top:70px;text-align:center;font-size:100px}
+#c4{left:0;right:0;top:78px;text-align:center;font-size:96px}
+#mark{position:absolute;left:962px;top:382px;font-family:"Geist",sans-serif;font-weight:800;font-size:200px;letter-spacing:-.045em;color:var(--ink);line-height:1}
+#tag{position:absolute;left:972px;top:606px;font-family:"Bricolage Grotesque",sans-serif;font-size:64px;font-weight:600;letter-spacing:-.025em;color:var(--ink)}
+#tag .w{display:inline-block;opacity:0;margin-right:.22em}
+
+#filters{position:fixed;width:0;height:0;opacity:0;pointer-events:none}
+#ui{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:none;align-items:center;gap:14px;padding:11px 18px;border-radius:16px;background:rgba(20,27,40,.92);font-size:13px;color:#A0A6B4;z-index:50}
+#ui.on{display:flex}
+#ui button{background:#2B3446;color:#fff;border:none;padding:8px 16px;border-radius:9px;font:inherit;cursor:pointer}
+#scrub{width:360px;accent-color:#2563eb}
+#clock{font-variant-numeric:tabular-nums;min-width:5.6ch;text-align:right}
+</style>
+</head>
+<body>
+<svg id="filters"><defs></defs></svg>
+
+<!-- the app's card patterns (CardPatternOverlay), reused on cards and at giant scale -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <pattern id="hexP" width="28" height="48" patternUnits="userSpaceOnUse"><path d="M14,0 L28,8 L28,24 L14,32 L0,24 L0,8 Z M0,32 L14,40 L14,56 L0,48 Z M28,32 L28,48 L14,56 L14,40 Z" fill="none" stroke="#fff" stroke-width="0.8"/></pattern>
+    <symbol id="waves" viewBox="0 0 400 250" preserveAspectRatio="none"><g fill="none" stroke="#fff">
+      <path d="M-50,180 C80,120 180,240 320,150 C380,110 440,160 480,130" stroke-width="1.5"/>
+      <path d="M-50,140 C90,80 190,200 330,110 C390,70 450,120 480,90" stroke-width="1.5"/>
+      <path d="M-50,220 C70,160 170,280 310,190 C370,150 430,200 480,170" stroke-width="1" stroke-dasharray="4 4"/>
+      <path d="M-50,100 C100,40 200,160 340,70 C400,30 460,80 480,50" stroke-width="1"/></g></symbol>
+    <symbol id="contour" viewBox="0 0 400 250" preserveAspectRatio="none"><g fill="none" stroke="#fff">
+      <path d="M-50,60 Q80,20 200,90 T450,40" stroke-width="1.2"/>
+      <path d="M-50,90 Q100,50 210,120 T450,70" stroke-width="1" stroke-dasharray="5 3"/>
+      <path d="M-50,130 Q120,90 220,150 T450,110" stroke-width="1.2"/>
+      <path d="M-50,170 Q140,130 240,190 T450,150" stroke-width="1"/>
+      <path d="M-50,210 Q160,170 270,220 T450,190" stroke-width="1.2"/></g></symbol>
+    <symbol id="sunburst" viewBox="0 0 400 250" preserveAspectRatio="none"><path d="M400,0 L0,0 M400,0 L0,30 M400,0 L0,65 M400,0 L0,105 M400,0 L0,150 M400,0 L0,200 M400,0 L0,250 M400,0 L60,250 M400,0 L130,250 M400,0 L210,250 M400,0 L300,250 M400,0 L400,250" stroke="#fff" stroke-width="0.8" fill="none"/></symbol>
+  </defs>
+</svg>
+
+<div id="stage">
+  <div class="field" id="fPaper"></div>
+  <div class="field" id="fCobalt"><svg class="giant" id="gContour" style="opacity:0"><use href="#contour" width="1920" height="1212"/></svg></div>
+  <div class="field" id="fMint"><svg class="giant" id="gWaves" style="opacity:.22"><use href="#waves" width="1920" height="1212"/></svg></div>
+  <div class="field" id="fAmber"><svg class="giant" id="gSun" style="opacity:.2"><use href="#sunburst" width="1920" height="1212"/></svg></div>
+  <div class="field" id="fEnd"></div>
+
+  <div id="world">
+    <!-- add-card form -->
+    <div class="z" id="form">
+      <div class="f-t">Add credit card</div>
+      <div class="fl"><div class="l">Bank</div><div class="in"><span id="iBank"></span></div></div>
+      <div class="fl"><div class="l">Card name</div><div class="in"><span id="iName"></span></div></div>
+      <div class="fl"><div class="l">Last 4 digits</div><div class="in num"><span id="iDig"></span></div></div>
+      <div class="two">
+        <div class="fl"><div class="l">Statement day</div><div class="in num"><span id="iSt"></span></div></div>
+        <div class="fl"><div class="l">Due day</div><div class="in num"><span id="iDue"></span></div></div>
+      </div>
+      <div id="save">Save card</div>
+    </div>
+
+    <!-- savings cards (behind the hero card) -->
+    <div class="cw" id="sv1" style="--face:#065f46"><div class="c3d">
+      <div class="face front"><svg class="pt" style="opacity:.2"><use href="#waves" width="640" height="404"/></svg>
+        <div class="c-bank">BDO</div><div class="c-name">Savings</div>
+        <div class="c-dig num" style="letter-spacing:-.01em;font-size:44px">₱184,300</div><div class="c-kind">Savings account</div></div>
+      <div class="face back"></div></div></div>
+    <div class="cw" id="sv2" style="--face:#7c3aed"><div class="c3d">
+      <div class="face front"><svg class="pt" style="opacity:.2"><rect width="100%" height="100%" fill="url(#hexP)"/></svg>
+        <div class="c-bank">Maya</div><div class="c-name">Savings</div>
+        <div class="c-dig num" style="letter-spacing:-.01em;font-size:44px">₱42,900</div><div class="c-kind">Digital bank</div></div>
+      <div class="face back"></div></div></div>
+
+    <!-- hero credit card -->
+    <div class="cw" id="cc"><div class="c3d" id="cc3">
+      <div class="face front">
+        <svg class="pt" id="pWaves"><use href="#waves" width="640" height="404"/></svg>
+        <svg class="pt" id="pHex"><rect width="100%" height="100%" fill="url(#hexP)"/></svg>
+        <svg class="pt" id="pContour"><use href="#contour" width="640" height="404"/></svg>
+        <div class="c-bank"><span class="cv" id="cBank" style="min-width:90px"></span></div>
+        <div class="c-name"><span class="cv" id="cName" style="min-width:220px"></span></div>
+        <div class="c-chip"><i style="top:18px"></i><i style="top:36px"></i></div>
+        <div class="c-dig num">•••• <span class="cv" id="cDig" style="min-width:96px"></span></div>
+        <div class="c-kind">Credit card</div>
+      </div>
+      <div class="face back">
+        <div class="stripe"></div>
+        <div class="bk">
+          <div><div class="l">Statement</div><div class="v">Nov 3</div></div>
+          <div><div class="l">Due date</div><div id="dueChip"><i></i>Nov 18</div></div>
+          <div><div class="l">Amount due</div><div class="v num">₱8,240.00</div></div>
+          <div><div class="l">Limit used</div><div class="v num">32%</div></div>
+        </div>
+      </div>
+    </div></div>
+
+    <!-- colour + pattern picker -->
+    <div class="z" id="picker">
+      <div class="sw" id="sw">
+        <b style="background:#ef4444"></b><b style="background:#f97316"></b><b style="background:#eab308"></b><b style="background:#84cc16"></b>
+        <b style="background:#10b981"></b><b style="background:#14b8a6"></b><b style="background:#2563eb"></b><b style="background:#8b5cf6"></b>
+        <b style="background:#ec4899"></b><b style="background:#94a3b8"></b><b style="background:#71717a"></b>
+        <i id="selRing"></i>
+      </div>
+      <div class="pc"><span id="chSolid">Solid</span><span id="chWaves">Waves</span><span id="chHex">Hex</span><span id="chContour">Contour</span><span>Sunburst</span><span>Petals</span></div>
+    </div>
+
+    <!-- calendar -->
+    <div class="z" id="cal"><div class="cal-h">NOV</div><div class="cal-d num">18</div><div class="cal-c">Due in <span id="cnt" class="num">7</span> days</div></div>
+
+    <!-- phone + inbox -->
+    <div class="z" id="phone"><div class="ph-in"><div class="scr">
+      <div class="notch"></div><div class="sbar"><span>8:00</span><span>●●● 5G</span></div>
+      <div class="p-hdr"><div class="p-av"><svg viewBox="0 0 24 24" fill="#fff"><circle cx="12" cy="8.5" r="4.2"/><path d="M3.8 21c.9-4.4 4.2-6.8 8.2-6.8s7.3 2.4 8.2 6.8z"/></svg></div><div class="p-name">Tenvi Alerts</div></div>
+      <div class="p-meta">Text message · Today 8:00 AM</div>
+      <div id="sms"></div>
+    </div></div></div>
+    <div class="z" id="mail">
+      <div class="m-top mline"><div class="m-ic"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="35" stroke="#fff" stroke-width="7" fill="none"/><path d="M32 37.5H60M50 37.5V70" stroke="#fff" stroke-width="9" stroke-linecap="round" fill="none"/><circle cx="65.5" cy="37.5" r="4.5" fill="#10B981"/></svg></div>
+        <div><div class="m-from">Tenvi</div><div class="m-to">to me</div></div><div class="m-time">8:00 AM</div></div>
+      <div class="m-subj mline">Upcoming Credit Card Bill Reminder (2 due soon)</div>
+      <div class="m-body">
+        <p class="mline">Kumusta!</p>
+        <p class="mline">This is your automated daily bill reminder for credit cards due within the next 5 days:</p>
+        <div class="m-list mline"><div>1) BPI Platinum (•••• 4821): <b>Due in 3 days (Nov 18, 2026)</b></div><div>2) Metrobank Titanium (•••• 1907): <b>Due in 5 days</b></div></div>
+        <p class="mline m-sign">- The Tenvi Wealth Team</p>
+      </div>
+    </div>
+    <div class="mini" id="smsMini"><i></i><i></i><i></i></div>
+    <div class="mini" id="mailMini"><svg viewBox="0 0 24 24" fill="none" stroke="#1E293B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.8 7l8.2 6 8.2-6"/></svg></div>
+
+    <!-- finale: the card squares off into the TenviIcon -->
+    <svg id="icon" class="z" style="left:0;top:0;width:1920px;height:1080px;overflow:visible;pointer-events:none" viewBox="0 0 1920 1080">
+      <circle id="ring" transform="rotate(-90 700 540)" cx="700" cy="540" r="147" fill="none" stroke="#fff" stroke-width="29.4"/>
+      <path id="tee" d="M624.4 487.5H742M700 487.5V624" fill="none" stroke="#fff" stroke-width="37.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle id="fdot" cx="765.1" cy="487.5" r="18.9" fill="#10B981"/>
+    </svg>
+    <div class="tap" id="tap"></div>
+  </div>
+
+  <div id="hud">
+    <div class="claim" id="c1"><span class="ln">Add your card</span></div>
+    <div class="claim" id="c2"><span class="ln"><span class="t">Make it</span> <span class="e" id="yours">yours</span></span></div>
+    <div class="claim" id="c3"><span class="ln"><span class="t">Savings,</span> <span class="e" style="color:#065f46">side by side</span></span></div>
+    <div class="claim" id="c4"><span class="ln"><span class="e" style="color:#7c2d12">Never</span> <span class="t">miss a due date</span></span></div>
+    <div id="mark" class="claim" style="font-family:Geist,sans-serif">Tenvi</div>
+    <div id="tag"><span class="w">Due</span><span class="w">dates,</span><span class="w" style="color:#2563eb">handled</span></div>
+  </div>
+  <div id="grain"></div>
+</div>
+
+<div id="ui">
+  <button id="btn-play">Pause</button><button id="btn-restart">Restart</button>
+  <input id="scrub" type="range" min="0" max="1000" value="0">
+  <span id="clock">0.00s</span>
+</div>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const W=1920,H=1080,DURATION=30,Q=new URLSearchParams(location.search),NS='http://www.w3.org/2000/svg';
+const world=$('#world');
+const defs=$('#filters defs');let fc=0;
+function makeBlur(){const id='mb'+(fc++);const f=document.createElementNS(NS,'filter');f.id=id;
+  f.setAttribute('x','-70%');f.setAttribute('y','-70%');f.setAttribute('width','240%');f.setAttribute('height','240%');
+  const g=document.createElementNS(NS,'feGaussianBlur');g.setAttribute('stdDeviation','0 0');f.appendChild(g);defs.appendChild(f);return {url:`url(#${id})`,node:g};}
+function blurTween(tl,t,at,from,to,dur,{ease='power3.out',ax=1,ay=.08}={}){const b=makeBlur(),o={v:from};tl.set(t,{filter:b.url},at);
+  tl.fromTo(o,{v:from},{v:to,duration:dur,ease,immediateRender:false,onUpdate(){b.node.setAttribute('stdDeviation',`${(o.v*ax).toFixed(2)} ${(o.v*ay).toFixed(2)}`);}},at);tl.set(t,{filter:'none'},at+dur);}
+const VERT={ax:.1,ay:1};
+function splitChars(el){const words=(el.textContent||'').split(' ');el.textContent='';const out=[];
+  words.forEach((w,i)=>{const wr=document.createElement('span');wr.className='wd';for(const c of w){const s=document.createElement('span');s.className='ch';s.textContent=c;wr.appendChild(s);out.push(s);}
+    el.appendChild(wr);if(i<words.length-1){const sp=document.createElement('span');sp.className='ch';sp.innerHTML='&nbsp;';el.appendChild(sp);out.push(sp);}});return out;}
+/* split every text leaf inside a claim, keeping coloured emphasis spans */
+function splitClaim(el){const out=[];const leaves=$$('.t,.e',el);if(!leaves.length)leaves.push(...$$('.ln',el));leaves.forEach(l=>out.push(...splitChars(l)));return out;}
+const peso=v=>'₱'+Math.round(v).toLocaleString('en-US');
+function wbox(el){let x=0,y=0,n=el;while(n&&n!==world){x+=n.offsetLeft;y+=n.offsetTop;n=n.offsetParent;}return {x,y,w:el.offsetWidth,h:el.offsetHeight,cx:x+el.offsetWidth/2,cy:y+el.offsetHeight/2};}
+function at(el,cx,cy){el.style.left=(cx-el.offsetWidth/2)+'px';el.style.top=(cy-el.offsetHeight/2)+'px';}
+
+(function(){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');const d=g.createImageData(256,256);
+  let s=7654321;for(let i=0;i<d.data.length;i+=4){s=(s*1103515245+12345)&0x7fffffff;const v=(s>>16)&255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255;}
+  g.putImageData(d,0,0);$('#grain').style.backgroundImage=`url(${c.toDataURL()})`;})();
+
+/* ---------- state read by render ---------- */
+const CAM={s:1,fx:960,fy:540};
+const FL={cobalt:{r:0,x:960,y:540},mint:{r:0,x:960,y:540},amber:{r:0,x:960,y:540},end:{r:0,x:960,y:540}};
+const SPILL={k:0}, MINI={j:0}, CNT={v:7};
+const tl=gsap.timeline({paused:true});
+let PTS={};
+
+function build(){
+  const cc=$('#cc'),c3=$('#cc3'),sv1=$('#sv1'),sv2=$('#sv2');
+  at(cc,1330,540); at(sv1,960,540); at(sv2,960,540);
+  /* SMS text — DEFAULT_CARD_SMS_TEMPLATE + formatCardSummaryItem wording */
+  const smsTxt='[Tenvi Alert] Kumusta! You have 2 credit card bill(s) upcoming:\n1) BPI Platinum (•••• 4821): Due in 3 days (Nov 18, 2026) • Amount Due: ₱8,240.00\n2) Metrobank Titanium (•••• 1907): Due in 5 days (Nov 20, 2026) • Amount Due: ₱3,615.00\nPay on time to keep your credit healthy! https://tenvi.vercel.app/dashboard/cards';
+  const sms=$('#sms'),smsK=[];const l1a=smsTxt.indexOf('1) '),l1b=smsTxt.indexOf('\n2) ');
+  const hl=document.createElement('span');hl.className='hlL';
+  [...smsTxt].forEach((c,i)=>{const s=document.createElement('span');s.className='k';s.textContent=c;smsK.push(s);(i>=l1a&&i<l1b?hl:sms).appendChild(s);
+    if(i===l1a-1)sms.appendChild(hl);});
+
+  PTS.ccHome={x:1330,y:540}; PTS.dig=wbox($('#iDig')); PTS.save=wbox($('#save'));
+  PTS.sw=$$('#sw b').map(b=>wbox(b)); PTS.ch={waves:wbox($('#chWaves')),hex:wbox($('#chHex')),contour:wbox($('#chContour'))};
+  PTS.cal=wbox($('#cal')); PTS.phone=wbox($('#phone')); PTS.mail=wbox($('#mail')); PTS.sms=wbox(sms); PTS.hl=wbox(hl);
+
+  const shot=(t,dur,s,fx,fy,ease='power2.inOut')=>tl.to(CAM,{s,fx,fy,duration:dur,ease},t);
+  const inUp=(ch,el,t,{dur=.8,st=.022}={})=>{tl.fromTo(ch,{opacity:0,yPercent:70,scaleY:1.4},{opacity:1,yPercent:0,scaleY:1,duration:dur,ease:'power4.out',stagger:st,immediateRender:false},t);blurTween(tl,el,t,28,0,dur,VERT);};
+  const inDown=(ch,el,t,{dur=.8,st=.022}={})=>{tl.fromTo(ch,{opacity:0,yPercent:-70,scaleY:1.4},{opacity:1,yPercent:0,scaleY:1,duration:dur,ease:'power4.out',stagger:st,immediateRender:false},t);blurTween(tl,el,t,28,0,dur,VERT);};
+  const inLeft=(ch,el,t,{dur=.8,st=.018}={})=>{tl.fromTo(ch,{opacity:0,xPercent:-50},{opacity:1,xPercent:0,duration:dur,ease:'power4.out',stagger:st,immediateRender:false},t);blurTween(tl,el,t,46,0,dur,{ease:'power4.out'});};
+  const inDepth=(ch,el,t,{dur=1,st=.018}={})=>{tl.fromTo(ch,{opacity:0,scale:2.2},{opacity:1,scale:1,duration:dur,ease:'expo.out',stagger:{each:st,from:'center'},immediateRender:false},t);blurTween(tl,el,t,20,0,dur,{ease:'expo.out',ax:1,ay:1});};
+  const outUp=(ch,el,t,{dur=.4,st=.008}={})=>{tl.to(ch,{opacity:0,yPercent:-70,duration:dur,ease:'power2.in',stagger:st},t);blurTween(tl,el,t,0,40,dur+.1,{ease:'power2.in',...VERT});};
+  const outLeft=(ch,el,t,{dur=.4,st=.008}={})=>{tl.to(ch,{opacity:0,xPercent:-60,duration:dur,ease:'power2.in',stagger:st},t);blurTween(tl,el,t,0,50,dur+.1,{ease:'power2.in'});};
+  const outDown=(ch,el,t,{dur=.4,st=.008}={})=>{tl.to(ch,{opacity:0,yPercent:70,duration:dur,ease:'power2.in',stagger:st},t);blurTween(tl,el,t,0,40,dur+.1,{ease:'power2.in',...VERT});};
+  const C1=splitClaim($('#c1')),C2=splitClaim($('#c2')),C3=splitClaim($('#c3')),C4=splitClaim($('#c4')),MK=splitChars($('#mark'));
+  const type=(els,str,t,dur)=>{const o={i:0};tl.fromTo(o,{i:0},{i:str.length,duration:dur,ease:'none',immediateRender:false,onUpdate(){const s=str.slice(0,Math.round(o.i));els.forEach(e=>e.textContent=s);}},t);};
+  const tap=(b,t)=>{tl.set('#tap',{left:b.cx,top:b.cy},t);tl.fromTo('#tap',{opacity:0,scale:1.6},{opacity:1,scale:.8,duration:.14,ease:'power2.out',immediateRender:false},t);
+    tl.to('#tap',{opacity:0,scale:1.25,duration:.26,ease:'power2.in'},t+.16);};
+  const press=(el,t)=>{tl.fromTo(el,{scale:1},{scale:.9,duration:.1,ease:'power2.in',immediateRender:false},t);tl.to(el,{scale:1,duration:.45,ease:'elastic.out(1,.45)'},t+.1);};
+  /* signature: the card flips to make each change */
+  const flip=(el,t,{to=360,dur=.75,ease='power3.inOut'}={})=>tl.to(el,{rotationY:to,duration:dur,ease},t);
+  const flood=(k,t,x,y,dur=.7)=>{tl.set(FL[k],{x,y},t);tl.fromTo(FL[k],{r:0},{r:2400,duration:dur,ease:'power3.in',immediateRender:false},t);};
+
+  /* ---------- initial state ---------- */
+  tl.set(CAM,{s:1.12,fx:900,fy:560},0);
+  for(const k in FL)tl.set(FL[k],{r:0},0);
+  tl.set(SPILL,{k:0},0); tl.set(MINI,{j:0},0);
+  tl.set(cc,{x:0,y:0,scale:1,rotation:0,'--face':'#334155',opacity:1},0); tl.set(c3,{rotationY:0},0);
+  tl.set([sv1,sv2],{opacity:0,x:0,y:0,scale:.9,rotation:0,zIndex:0},0); tl.set($$('.c3d',sv1).concat($$('.c3d',sv2)),{rotationY:0},0);
+  tl.set(['#pWaves','#pHex','#pContour','#picker','#selRing','#cal','#phone','#mail','#sms','.mline','.mini','#ring','#tee','#fdot','#tag .w','#tap'],{opacity:0},0);
+  tl.set('#form',{opacity:1,x:0,scale:1},0); tl.set('#yours',{color:'#334155'},0); tl.set('#c2',{color:'#1E293B'},0);
+  tl.set(smsK,{opacity:0},0); tl.set('.hlL',{backgroundColor:'rgba(245,158,11,0)'},0); tl.set(CNT,{v:7},0);
+  tl.set('#gContour',{opacity:0},0);
+  ['#c1','#c2','#c3','#c4','#mark'].forEach(s=>tl.set(s,{opacity:1},0));
+
+  /* ============ 1 · add your card (0 – 3.3) ============ */
+  type([$('#iBank'),$('#cBank')],'BPI',0.05,.3);
+  type([$('#iName'),$('#cName')],'Platinum',.45,.5);
+  type([$('#iDig'),$('#cDig')],'4821',1.05,.35);
+  type([$('#iSt')],'3',1.5,.08); type([$('#iDue')],'18',1.65,.15);
+  inUp(C1,$('#c1'),.2);
+  tap(PTS.save,2.05); press($('#save'),2.05);
+  outLeft(C1,$('#c1'),2.3);
+  tl.to('#form',{x:-260,opacity:0,duration:.55,ease:'power3.in'},2.25);
+  tl.to(cc,{x:960-1330,y:440-540,scale:1.15,duration:.85,ease:'power3.inOut'},2.35);
+  flip(c3,2.35,{to:360,dur:.85});
+  shot(2.35,.85,1,960,540);
+
+  /* ============ 2 · ✦ make it yours (3.2 – 9.0) ============ */
+  tl.fromTo('#picker',{opacity:0,y:80},{opacity:1,y:0,duration:.6,ease:'power3.out',immediateRender:false},3.2);
+  inDepth(C2,$('#c2'),3.45);
+  const seq=[[0,'#b91c1c','#ef4444'],[1,'#ea580c','#f97316'],[3,'#4d7c0f','#84cc16'],[5,'#115e59','#14b8a6'],[7,'#7c3aed','#8b5cf6'],[6,'#1e3a8a','#2563eb']];
+  seq.forEach(([i,face,acc],n)=>{const t=4.1+n*.3;const b=PTS.sw[i];
+    tap(b,t);
+    tl.set('#selRing',{opacity:1,x:b.x-PTS.sw[0].x},t+.05);
+    tl.to(cc,{'--face':face,duration:.12,ease:'none'},t+.06);
+    tl.to('#yours',{color:acc,duration:.12,ease:'none'},t+.06);
+    if(n<seq.length-1)tl.fromTo(c3,{rotationY:360},{rotationY:360-22,duration:.12,ease:'power2.out',yoyo:true,repeat:1,immediateRender:false},t+.04);});
+  // final tap: full flip and the colour floods the world out of the card
+  flip(c3,5.65,{to:720,dur:.8});
+  flood('cobalt',5.85,960,440,.7);
+  tl.to('#c2',{color:'#ffffff',duration:.2},6.45); tl.to('#yours',{color:'#BFD3FF',duration:.2},6.45);
+  [['waves',6.75,'#pWaves'],['hex',7.2,'#pHex'],['contour',7.65,'#pContour']].forEach(([k,t,id],n,arr)=>{
+    tap(PTS.ch[k],t);
+    tl.to($('#ch'+k[0].toUpperCase()+k.slice(1)),{backgroundColor:'#1E293B',color:'#fff',duration:.15},t+.05);
+    if(n)tl.to($('#ch'+arr[n-1][0][0].toUpperCase()+arr[n-1][0].slice(1)),{backgroundColor:'#F1F3F7',color:'#5A6A85',duration:.15},t+.05);
+    if(n)tl.to(arr[n-1][2],{opacity:0,duration:.15},t+.05);
+    tl.to(id,{opacity:.22,duration:.2},t+.05);
+    tl.fromTo(c3,{rotationY:720},{rotationY:720-18,duration:.12,ease:'power2.out',yoyo:true,repeat:1,immediateRender:false},t+.03);});
+  // the Contour pattern spills off the card and becomes the world
+  tl.set('#gContour',{opacity:1},8.0);
+  tl.fromTo(SPILL,{k:0},{k:1,duration:1.1,ease:'power3.inOut',immediateRender:false},8.0);
+  tl.to('#picker',{y:120,opacity:0,duration:.45,ease:'power3.in'},8.15);
+  outUp(C2,$('#c2'),8.6);
+
+  /* ============ 3 · savings, side by side (9.0 – 13.9) ============ */
+  tl.set(sv1,{zIndex:3},9.0);
+  tl.to(cc,{x:470-1330,y:20,scale:.82,rotation:-8,duration:.8,ease:'power3.inOut'},9.0);
+  tl.set(sv1,{opacity:1},9.1);
+  tl.fromTo(sv1,{x:900,y:40,scale:.9,rotation:10},{x:0,y:-10,scale:.92,rotation:0,duration:.8,ease:'power3.out',immediateRender:false},9.1);
+  tl.fromTo($('.c3d',sv1),{rotationY:-180},{rotationY:0,duration:.8,ease:'power3.out',immediateRender:false},9.1);
+  flood('mint',9.6,960,540,.65);
+  tl.set(sv2,{opacity:1},10.15);
+  tl.fromTo(sv2,{x:900,y:60,scale:.86,rotation:14},{x:560,y:20,scale:.82,rotation:8,duration:.8,ease:'power3.out',immediateRender:false},10.15);
+  tl.fromTo($('.c3d',sv2),{rotationY:-180},{rotationY:0,duration:.8,ease:'power3.out',immediateRender:false},10.15);
+  inUp(C3,$('#c3'),10.55);
+  shot(10.6,2.6,1.06,960,560,'sine.inOut');
+  outDown(C3,$('#c3'),12.85);
+  // fan closes into a stack, credit card on top in the centre
+  tl.set(sv1,{zIndex:0},13.0);
+  tl.to(sv1,{x:-30,y:-36,scale:.86,rotation:-4,duration:.7,ease:'power3.inOut'},13.0);
+  tl.to(sv2,{x:30,y:-18,scale:.86,rotation:4,duration:.7,ease:'power3.inOut'},13.0);
+  tl.to(cc,{x:960-1330,y:0,scale:1.0,rotation:0,duration:.8,ease:'power3.inOut'},13.0);
+  shot(13.0,.8,1,960,540);
+
+  /* ============ 4 · the due date breaks off (13.9 – 17.0) ============ */
+  flip(c3,13.9,{to:900,dur:.8});
+  tl.to([sv1,sv2],{opacity:0,scale:.7,duration:.5,ease:'power2.in'},14.0);
+  // the chip lifts off the back of the card and grows into a calendar
+  tl.fromTo('#cal',{opacity:0,scale:.18,x:150,y:-40},{opacity:1,scale:1,x:0,y:0,duration:.7,ease:'back.out(1.3)',immediateRender:false},14.9);
+  tl.to(cc,{y:260,scale:.7,opacity:0,duration:.6,ease:'power3.in'},14.9);
+  flood('amber',15.15,960,540,.6);
+  [6,5,4,3].forEach((n,i)=>{const t=15.75+i*.3;tl.set(CNT,{v:n},t);
+    tl.fromTo('#cnt',{yPercent:60,opacity:0},{yPercent:0,opacity:1,duration:.2,ease:'power3.out',immediateRender:false},t);});
+  tl.to('#cal',{scale:1.06,duration:.25,ease:'power2.out',yoyo:true,repeat:1},16.75);
+
+  /* ============ 5 · never miss a due date (17.2 – 24.0) ============ */
+  tl.to('#cal',{scale:.3,opacity:0,duration:.35,ease:'power3.in'},17.2);
+  tl.set('.mini',{opacity:1},17.4);
+  tl.fromTo('.mini',{scale:0},{scale:1,duration:.35,ease:'back.out(2)',immediateRender:false},17.4);
+  tl.fromTo(MINI,{j:0},{j:1,duration:.8,ease:'power3.inOut',immediateRender:false},17.6);
+  tl.fromTo('#phone',{opacity:0,y:300},{opacity:1,y:0,duration:.8,ease:'power3.out',immediateRender:false},17.45);
+  tl.fromTo('#mail',{y:200,rotation:3},{y:0,rotation:0,duration:.8,ease:'power3.out',immediateRender:false},17.55);
+  tl.fromTo('#mail',{opacity:0},{opacity:1,duration:.18,ease:'none',immediateRender:false},17.55);
+  tl.to('.mini',{opacity:0,scale:.4,duration:.2,ease:'power2.in'},18.35);
+  tl.fromTo('#sms',{opacity:0,scale:.85},{opacity:1,scale:1,duration:.35,ease:'back.out(1.5)',immediateRender:false},18.4);
+  {const o={n:0};tl.fromTo(o,{n:0},{n:smsK.length,duration:1.9,ease:'none',immediateRender:false,
+    onUpdate(){const n=Math.round(o.n);for(let i=0;i<smsK.length;i++)smsK[i].style.opacity=i<n?1:0;}},18.5);}
+  tl.fromTo('.mline',{opacity:0,y:18},{opacity:1,y:0,duration:.45,ease:'power3.out',stagger:.12,immediateRender:false},18.5);
+  inLeft(C4,$('#c4'),19.0);
+  outUp(C4,$('#c4'),20.85);
+  shot(20.95,.8,1.55,PTS.sms.cx,PTS.sms.cy-30);
+  tl.to('.hlL',{backgroundColor:'rgba(245,158,11,.32)',duration:.4},21.7);
+  shot(22.75,.8,1.2,PTS.mail.cx-60,PTS.mail.cy+10);
+  tl.to(CAM,{s:1.26,duration:.6,ease:'sine.inOut'},23.55);
+
+  /* ============ 6 · the stack folds into Tenvi (24.1 – 30) ============ */
+  shot(24.1,.8,1,960,540);
+  tl.to('#phone',{y:900,duration:.7,ease:'power3.in'},24.1);
+  tl.to('#mail',{y:900,rotation:4,duration:.7,ease:'power3.in'},24.18);
+  tl.set([sv1,sv2],{x:0,y:0,rotation:0},24.3); tl.set(c3,{rotationY:1080},24.3);
+  tl.set(cc,{x:960-1330,y:0,rotation:0},24.3);
+  tl.fromTo(sv2,{opacity:0,y:-900,rotation:-12,scale:.9},{opacity:1,y:-40,rotation:-6,scale:.9,duration:.6,ease:'power3.out',immediateRender:false},24.4);
+  tl.fromTo(sv1,{opacity:0,y:-900,rotation:10,scale:.95},{opacity:1,y:-18,rotation:4,scale:.95,duration:.6,ease:'power3.out',immediateRender:false},24.52);
+  tl.fromTo(cc,{opacity:0,y:-900,scale:1},{opacity:1,y:0,scale:1,duration:.6,ease:'power3.out',immediateRender:false},24.64);
+  flood('end',25.0,960,540,.6);
+  // stack collapses into one card; the card squares off into the TenviIcon tile
+  tl.to([sv1,sv2],{y:0,rotation:0,opacity:0,duration:.4,ease:'power2.in'},25.4);
+  tl.to(cc,{'--face':'#1E293B',duration:.35},25.5);
+  tl.to(['#pWaves','#pHex'],{opacity:0,duration:.2},25.5);
+  tl.to(cc,{x:-520,y:-8,width:420,height:420,duration:.75,ease:'power3.inOut'},25.75);
+  tl.to($$('.face',cc),{borderRadius:100,duration:.75,ease:'power3.inOut'},25.75);
+  tl.to($$('.front > div',cc),{opacity:0,duration:.25},25.6);
+  tl.to('#pContour',{opacity:0,duration:.4},26.1);
+  {const L=2*Math.PI*147;tl.set('#ring',{opacity:1,strokeDasharray:L,strokeDashoffset:L},26.35);
+   tl.to('#ring',{strokeDashoffset:0,duration:.6,ease:'power2.inOut'},26.35);}
+  {const L=$('#tee').getTotalLength();tl.set('#tee',{opacity:1,strokeDasharray:L,strokeDashoffset:L},26.75);
+   tl.to('#tee',{strokeDashoffset:0,duration:.45,ease:'power2.inOut'},26.75);}
+  tl.set('#fdot',{opacity:1},27.1);
+  tl.fromTo('#fdot',{attr:{r:0}},{attr:{r:18.9},duration:.45,ease:'back.out(2.6)',immediateRender:false},27.1);
+  inLeft(MK,$('#mark'),27.3,{dur:.8,st:.04});
+  tl.fromTo('#tag .w',{opacity:0,y:30,filter:'blur(8px)'},{opacity:1,y:0,filter:'blur(0px)',duration:.6,ease:'power3.out',stagger:.16,immediateRender:false},27.75);
+  tl.fromTo(CAM,{s:1},{s:1.035,duration:2.6,ease:'sine.out',immediateRender:false},27.4);
+  tl.to({},{duration:.01},DURATION-.01);
+}
+
+/* ---------- render: pure function of tl.time() ---------- */
+const el={fC:$('#fCobalt'),fM:$('#fMint'),fA:$('#fAmber'),fE:$('#fEnd'),gC:$('#gContour'),gW:$('#gWaves'),gS:$('#gSun'),grain:$('#grain'),
+  sm:$('#smsMini'),mm:$('#mailMini'),cc:$('#cc'),cnt:$('#cnt')};
+const clip=(e,f)=>{e.style.clipPath=`circle(${f.r.toFixed(1)}px at ${f.x}px ${f.y}px)`;};
+function render(t){
+  if(!PTS.sw)return;
+  const s=CAM.s*(1+.004*Math.sin(t*.8));
+  world.style.transform=`translate(${960-CAM.fx*s}px,${540-CAM.fy*s}px) scale(${s})`;
+  clip(el.fC,FL.cobalt);clip(el.fM,FL.mint);clip(el.fA,FL.amber);clip(el.fE,FL.end);
+  /* contour spill: from card size at the card to beyond the frame, then breathing */
+  const k=SPILL.k, sc=lerp(.333,1.55,k)*(1+.03*Math.sin(t*.6)), cy=lerp(440,540,k);
+  el.gC.style.transform=`translate(${Math.sin(t*.25)*30*k}px,${cy-540}px) scale(${sc})`;
+  el.gC.style.opacity=lerp(.22,.16,k)*(k>0?1:0);
+  el.gW.style.transform=`translateX(${Math.sin(t*.3)*60}px) scale(${1.5+.04*Math.sin(t*.5)})`;
+  el.gS.style.transform=`translate(${300}px,-${200}px) scale(1.7) rotate(${Math.sin(t*.4)*4}deg)`;
+  /* minis fly from the calendar to phone + inbox */
+  const j=MINI.j,c={x:960,y:540},pa={x:PTS.phone.cx,y:PTS.phone.y+340},pb={x:PTS.mail.cx,y:PTS.mail.y+120};
+  const arc=Math.sin(j*Math.PI)*-160;
+  el.sm.style.transform=`translate(${lerp(c.x,pa.x,j)-70}px,${lerp(c.y,pa.y,j)+arc-35}px) scale(${gsap.getProperty(el.sm,'scale')})`;
+  el.mm.style.transform=`translate(${lerp(c.x,pb.x,j)-58}px,${lerp(c.y,pb.y,j)+arc-42}px) scale(${gsap.getProperty(el.mm,'scale')})`;
+  el.cnt.textContent=CNT.v;
+  const g=Math.floor(t*12);el.grain.style.transform=`translate(${(g*37)%64-32}px,${(g*61)%64-32}px)`;
+}
+const lerp=(a,b,k)=>a+(b-a)*k;
+
+/* ---------- glue ---------- */
+const stage=$('#stage');const fit=()=>{const sc=Math.min(innerWidth/1920,innerHeight/1080);stage.style.transform=`translate(-50%,-50%) scale(${sc})`;};
+addEventListener('resize',fit);fit();
+const clock=$('#clock'),scrub=$('#scrub'),btn=$('#btn-play');let scrubbing=false;
+(function frame(){const t=tl.time();render(t);clock.textContent=t.toFixed(2)+'s';if(!scrubbing)scrub.value=String(t/DURATION*1000);requestAnimationFrame(frame);})();
+const toggle=()=>{if(tl.paused()||tl.progress()>=1){if(tl.progress()>=1)tl.progress(0);tl.play();btn.textContent='Pause';}else{tl.pause();btn.textContent='Play';}};
+btn.onclick=toggle;$('#btn-restart').onclick=()=>{tl.pause(0);tl.play();btn.textContent='Pause';};
+scrub.addEventListener('pointerdown',()=>{scrubbing=true;tl.pause();btn.textContent='Play';});addEventListener('pointerup',()=>scrubbing=false);
+scrub.addEventListener('input',()=>{tl.pause();tl.time(scrub.value/1000*DURATION);});
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();toggle();}if(/^[rR]$/.test(e.key)){tl.pause(0);tl.play();}if(/^[hH]$/.test(e.key))$('#ui').classList.toggle('on');});
+if(Q.has('debug'))$('#ui').classList.add('on');
+tl.eventCallback('onComplete',()=>{tl.play(0);});
+const seek=t=>{tl.pause();tl.time(t,false);if(gsap.ticker.tick)gsap.ticker.tick();render(t);};
+window.OPENER={tl,DURATION,seek,W,H,ready:false};
+document.fonts.ready.then(()=>{build();tl.time(0);render(0);window.OPENER.ready=true;if(!Q.has('clean'))tl.play(0);});
+</script>
+</body>
+</html>

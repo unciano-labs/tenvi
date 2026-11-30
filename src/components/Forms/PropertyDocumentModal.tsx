@@ -33,6 +33,14 @@ interface PropertyDocumentModalProps {
   property: Property;
   documentToEdit?: PropertyDocument | null;
   onSuccess?: () => void;
+  onOptimisticSubmit?: (draft: {
+    mode: 'create' | 'update';
+    tempId: string;
+    patch: Partial<PropertyDocument>;
+  }) => {
+    onSuccess: () => void;
+    onError: () => void;
+  };
 }
 
 export function PropertyDocumentModal({
@@ -41,6 +49,7 @@ export function PropertyDocumentModal({
   property,
   documentToEdit,
   onSuccess,
+  onOptimisticSubmit,
 }: PropertyDocumentModalProps) {
   const isEditing = !!documentToEdit;
 
@@ -165,6 +174,57 @@ export function PropertyDocumentModal({
 
       if (selectedFile) {
         formData.append('file', selectedFile);
+      }
+
+      if (onOptimisticSubmit) {
+        const tempId =
+          isEditing && documentToEdit
+            ? documentToEdit.id
+            : `optimistic-doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const callbacks = onOptimisticSubmit({
+          mode: isEditing && documentToEdit ? 'update' : 'create',
+          tempId,
+          patch: {
+            property_id: property.id,
+            title: title.trim(),
+            document_type: documentType,
+            document_number: documentNumber.trim() || null,
+            issue_date: issueDate || null,
+            expiry_date: expiryDate || null,
+            notify_before_days: notifyBeforeDays,
+            notify_email: notifyEmail,
+            notify_sms: notifySms,
+            notes: notes.trim() || null,
+            file_name: selectedFile ? selectedFile.name : documentToEdit?.file_name || '',
+            file_size: selectedFile ? selectedFile.size : documentToEdit?.file_size || 0,
+            mime_type: selectedFile ? selectedFile.type : documentToEdit?.mime_type || '',
+          },
+        });
+
+        setIsSubmitting(false);
+        toast.success(
+          isEditing ? 'Document updated!' : 'Document linked to asset!'
+        );
+        onClose();
+
+        void (async () => {
+          try {
+            const res =
+              isEditing && documentToEdit
+                ? await updatePropertyDocumentAction(documentToEdit.id, formData)
+                : await uploadPropertyDocumentAction(formData);
+            if (res.error) {
+              callbacks.onError();
+              toast.error(res.error);
+            } else {
+              callbacks.onSuccess();
+            }
+          } catch (err: any) {
+            callbacks.onError();
+            toast.error(err?.message || 'An error occurred while saving the document');
+          }
+        })();
+        return;
       }
 
       if (isEditing && documentToEdit) {
