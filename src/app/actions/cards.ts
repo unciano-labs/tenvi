@@ -7,7 +7,10 @@ import { creditCardSchema, cardInstallmentSchema } from '@/lib/validations/schem
 import { requireWebsiteUser } from '@/lib/auth/guards';
 import { logAuditEntry } from '@/lib/audit/logger';
 import { calculateAmortizationSchedule, calculateNextDueDate } from '@/lib/finance/calculations';
-import { resolveFirstInstallmentDueDate } from '@/lib/finance/dateResolver';
+import {
+  resolveFirstInstallmentDueDate,
+  resolveRepresentativeDueDay,
+} from '@/lib/finance/dateResolver';
 
 export async function createCreditCardAction(data: any) {
   const auth = await requireWebsiteUser();
@@ -22,8 +25,23 @@ export async function createCreditCardAction(data: any) {
     return { error: parsed.error.errors[0]?.message || 'Invalid card details' };
   }
 
-  const { name, bankName, last4, creditLimit, statementDay, dueDay, colorTheme } =
-    parsed.data;
+  const {
+    name,
+    bankName,
+    last4,
+    creditLimit,
+    statementDay,
+    dueDateMode,
+    dueDay,
+    paymentDueDays,
+    shiftWeekendDueDate,
+    colorTheme,
+  } = parsed.data;
+
+  const effectiveDueDay =
+    dueDateMode === 'days_after_statement' && paymentDueDays
+      ? resolveRepresentativeDueDay(statementDay, paymentDueDays)
+      : dueDay || 5;
 
   const { error } = await supabase.from('bili_credit_cards').insert({
     website_id: WEBSITE_ID,
@@ -33,7 +51,10 @@ export async function createCreditCardAction(data: any) {
     last_4: last4,
     credit_limit: creditLimit,
     statement_day: statementDay,
-    due_day: dueDay,
+    due_day: effectiveDueDay,
+    due_date_mode: dueDateMode,
+    payment_due_days: dueDateMode === 'days_after_statement' ? (paymentDueDays ?? 20) : null,
+    shift_weekend_due_date: shiftWeekendDueDate ?? true,
     color_theme: colorTheme || 'slate',
   });
 
@@ -60,8 +81,23 @@ export async function updateCreditCardAction(id: string, data: any) {
     return { error: parsed.error.errors[0]?.message || 'Invalid card details' };
   }
 
-  const { name, bankName, last4, creditLimit, statementDay, dueDay, colorTheme } =
-    parsed.data;
+  const {
+    name,
+    bankName,
+    last4,
+    creditLimit,
+    statementDay,
+    dueDateMode,
+    dueDay,
+    paymentDueDays,
+    shiftWeekendDueDate,
+    colorTheme,
+  } = parsed.data;
+
+  const effectiveDueDay =
+    dueDateMode === 'days_after_statement' && paymentDueDays
+      ? resolveRepresentativeDueDay(statementDay, paymentDueDays)
+      : dueDay || 5;
 
   const { error } = await supabase
     .from('bili_credit_cards')
@@ -71,7 +107,10 @@ export async function updateCreditCardAction(id: string, data: any) {
       last_4: last4,
       credit_limit: creditLimit,
       statement_day: statementDay,
-      due_day: dueDay,
+      due_day: effectiveDueDay,
+      due_date_mode: dueDateMode,
+      payment_due_days: dueDateMode === 'days_after_statement' ? (paymentDueDays ?? 20) : null,
+      shift_weekend_due_date: shiftWeekendDueDate ?? true,
       color_theme: colorTheme || 'slate',
       updated_at: new Date().toISOString(),
     })
@@ -86,6 +125,7 @@ export async function updateCreditCardAction(id: string, data: any) {
 
   revalidatePath('/dashboard');
   revalidatePath('/dashboard/cards');
+  revalidatePath(`/dashboard/cards/${id}`);
   return { success: true };
 }
 
@@ -368,7 +408,7 @@ export async function markCardDuePaidAction(data: {
   // 1. Verify card ownership
   const { data: card, error: cardError } = await supabase
     .from('bili_credit_cards')
-    .select('id, name, bank_name, statement_day, due_day')
+    .select('id, name, bank_name, statement_day, due_day, due_date_mode, payment_due_days, shift_weekend_due_date')
     .eq('id', cardId)
     .eq('website_id', WEBSITE_ID)
     .eq('user_id', user.id)
@@ -412,14 +452,18 @@ export async function markCardDuePaidAction(data: {
     // 3. Statement does not exist yet in bili_card_statements:
     // Resolve cycleEnd and dueDate
     const resolvedDueDate =
-      dueDate || calculateNextDueDate(card.due_day).nextDueDate.toISOString().split('T')[0];
+      dueDate || calculateNextDueDate(card).nextDueDate.toISOString().split('T')[0];
     let resolvedCycleEnd = cycleEnd;
 
     if (!resolvedCycleEnd) {
       const parts = resolvedDueDate.split('-').map(Number);
       let cycleY = parts[0];
       let cycleM = parts[1] - 1; // 0-indexed month
-      if (card.due_day <= card.statement_day) {
+      if (card.due_date_mode === 'days_after_statement' && card.payment_due_days) {
+        const dueDt = new Date(Date.UTC(cycleY, cycleM, parts[2] - Number(card.payment_due_days)));
+        cycleY = dueDt.getUTCFullYear();
+        cycleM = dueDt.getUTCMonth();
+      } else if (card.due_day <= card.statement_day) {
         cycleM -= 1;
         if (cycleM < 0) {
           cycleM = 11;
@@ -654,7 +698,9 @@ export async function createCardInstallmentAction(data: any) {
   // 1. Fetch target card
   const { data: card, error: cardError } = await supabase
     .from('bili_credit_cards')
-    .select('id, name, bank_name, due_day, statement_day, credit_limit')
+    .select(
+      'id, name, bank_name, due_day, statement_day, due_date_mode, payment_due_days, shift_weekend_due_date, credit_limit'
+    )
     .eq('id', creditCardId)
     .eq('website_id', WEBSITE_ID)
     .eq('user_id', user.id)
@@ -667,11 +713,14 @@ export async function createCardInstallmentAction(data: any) {
 
   const dueDay = card.due_day || 15;
 
-  // 2. Compute first payment date (locking day to card.due_day) using centralized dateResolver
+  // 2. Compute first payment date using centralized dateResolver (honoring dynamic N-day + weekend shift)
   const firstPaymentDate = resolveFirstInstallmentDueDate({
     transactionDate,
     dueDay,
     statementDay: card.statement_day,
+    dueDateMode: card.due_date_mode,
+    paymentDueDays: card.payment_due_days,
+    shiftWeekendDueDate: card.shift_weekend_due_date ?? true,
     explicitFirstPaymentDate: firstBillingMonth ? `${firstBillingMonth}-01` : null,
   });
 
@@ -686,6 +735,10 @@ export async function createCardInstallmentAction(data: any) {
     isAmortizationOverridden: Boolean(isAmortizationOverridden),
     firstPaymentDate,
     monthlyDueDay: dueDay,
+    cardStatementDay: card.statement_day,
+    cardDueDateMode: card.due_date_mode,
+    cardPaymentDueDays: card.payment_due_days,
+    cardShiftWeekendDueDate: card.shift_weekend_due_date ?? true,
     paidInstallmentNumbers: paidInstallmentNumbers || null,
   });
 

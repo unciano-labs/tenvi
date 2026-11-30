@@ -148,9 +148,23 @@ export function CardDetailsClient({
       new Date(),
       12,
       linkedLoans,
-      linkedLiabilities
+      linkedLiabilities,
+      {
+        dueDateMode: card.due_date_mode ?? 'fixed_day',
+        paymentDueDays: card.payment_due_days ?? null,
+        shiftWeekendDueDate: card.shift_weekend_due_date ?? true,
+      }
     );
-  }, [currentTransactions, card.statement_day, card.due_day, linkedLoans, linkedLiabilities]);
+  }, [
+    currentTransactions,
+    card.statement_day,
+    card.due_day,
+    card.due_date_mode,
+    card.payment_due_days,
+    card.shift_weekend_due_date,
+    linkedLoans,
+    linkedLiabilities,
+  ]);
 
   // Current calendar month's statement key (e.g. '2026-11')
   const currentMonthKey = useMemo(() => {
@@ -213,7 +227,7 @@ export function CardDetailsClient({
   } = calculateCardSpending(card, currentTransactions, linkedLoans, linkedLiabilities);
   const creditLimit = Number(card.credit_limit || 0);
   const usageInfo = getUsageLevel(utilizationPercent);
-  const dueInfo = calculateNextDueDate(card.due_day);
+  const dueInfo = calculateNextDueDate(card);
   const urgencyInfo = getCardUrgency(dueInfo.nextDueDate, totalUtilized);
 
   // Float calculation for today
@@ -522,11 +536,23 @@ export function CardDetailsClient({
               <div>
                 <span className="text-muted-foreground block text-label">Pay by</span>
                 <span className="font-semibold text-foreground block mt-1">
-                  Day {card.due_day} of month
+                  {card.due_date_mode === 'days_after_statement' && card.payment_due_days
+                    ? `${card.payment_due_days} days after bill`
+                    : `Day ${card.due_day} of month`}
                 </span>
-                <span className="text-xs text-success-soft-foreground font-semibold">
-                  Due: {thisCardRec?.paymentDueDateFormatted || 'Upcoming'}
+                <span className="text-xs text-success-soft-foreground font-semibold block">
+                  Due: {dueInfo.nextDueDate.toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                    timeZone: 'UTC',
+                  })}
                 </span>
+                {dueInfo.wasShiftedFromWeekend && (
+                  <span className="text-3xs text-muted-foreground block">
+                    Next banking day (Mon)
+                  </span>
+                )}
               </div>
 
               <div>
@@ -559,7 +585,7 @@ export function CardDetailsClient({
               </span>
 
               <span className="text-xs text-muted-foreground shrink-0 font-medium">
-                Pay by: {dueInfo.nextDueDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                Pay by: {dueInfo.nextDueDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}
               </span>
             </div>
           </CardContent>
@@ -938,6 +964,9 @@ export function CardDetailsClient({
                     </Badge>
                     <span className="text-muted-foreground">
                       Cycle: {activeGroup.cycleStartDateFormatted} – {activeGroup.cycleEndDateFormatted} • Due: <strong className="text-foreground whitespace-nowrap">{activeGroup.dueDateFormatted}</strong>
+                      {activeGroup.wasShiftedFromWeekend && (
+                        <span className="ml-1 text-primary font-medium">(next banking day)</span>
+                      )}
                     </span>
                   </div>
                 );
@@ -1057,6 +1086,9 @@ export function CardDetailsClient({
 
                         <p className="text-xs text-muted-foreground">
                           Cycle: {group.cycleStartDateFormatted} – {group.cycleEndDateFormatted} • Pay by: <strong className="text-foreground whitespace-nowrap">{group.dueDateFormatted}</strong>
+                          {group.wasShiftedFromWeekend && (
+                            <span className="ml-1 text-primary font-medium">(next banking day)</span>
+                          )}
                         </p>
                       </div>
 

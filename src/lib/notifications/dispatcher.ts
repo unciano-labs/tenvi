@@ -126,11 +126,11 @@ export async function dispatchDailyNotifications(
 
     if (!cards || cards.length === 0) continue;
 
-    // Filter cards due within window
+    // Filter cards due within window (supports dynamic N days + weekend banking-day shift)
     const upcoming = cards
       .map((c) => ({
         card: c,
-        dueInfo: calculateNextDueDate(c.due_day, today),
+        dueInfo: calculateNextDueDate(c, today),
       }))
       .filter((item) => item.dueInfo.daysRemaining >= 0 && item.dueInfo.daysRemaining <= targetDays)
       .sort((a, b) => a.dueInfo.daysRemaining - b.dueInfo.daysRemaining);

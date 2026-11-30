@@ -32,6 +32,8 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { MoneyInput } from '@/components/ui/money-input';
 import { DayOfMonthSelect } from '@/components/ui/day-of-month-select';
+import { Switch } from '@/components/ui/switch';
+import { calculateNextDueDate, formatDate } from '@/lib/finance/calculations';
 import {
   Select,
   SelectTrigger,
@@ -42,6 +44,7 @@ import {
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import {
   CreditCard as CardIcon,
+  CalendarClock,
   HelpCircle,
   Palette,
   Check,
@@ -69,31 +72,58 @@ import {
 } from '@/components/Cards/CardThemeTokens';
 import { CardColorPicker } from '@/components/Cards/CardColorPicker';
 
-const creditCardFormSchema = z.object({
-  bankName: z.string().min(1, 'Please select or enter the bank name.'),
-  customBank: z.string().optional(),
-  name: z.string().min(1, 'Please enter a card nickname (e.g. Platinum Visa).').max(50),
-  last4: z
-    .string()
-    .length(4, 'Please enter exactly the last 4 digits.')
-    .regex(/^\d{4}$/, 'Last 4 digits must contain numbers only.'),
-  creditLimit: z
-    .string()
-    .min(1, 'Please enter your credit limit.')
-    .refine((val) => {
-      const num = parseFloat(val.replace(/,/g, ''));
-      return !isNaN(num) && num >= 0;
-    }, 'Credit limit cannot be negative.'),
-  statementDay: z
-    .number({ invalid_type_error: 'Please pick your statement day.' })
-    .min(1)
-    .max(31),
-  dueDay: z
-    .number({ invalid_type_error: 'Please pick your payment due day.' })
-    .min(1)
-    .max(31),
-  colorTheme: z.string().default('#0f172a'),
-});
+const creditCardFormSchema = z
+  .object({
+    bankName: z.string().min(1, 'Please select or enter the bank name.'),
+    customBank: z.string().optional(),
+    name: z.string().min(1, 'Please enter a card nickname (e.g. Platinum Visa).').max(50),
+    last4: z
+      .string()
+      .length(4, 'Please enter exactly the last 4 digits.')
+      .regex(/^\d{4}$/, 'Last 4 digits must contain numbers only.'),
+    creditLimit: z
+      .string()
+      .min(1, 'Please enter your credit limit.')
+      .refine((val) => {
+        const num = parseFloat(val.replace(/,/g, ''));
+        return !isNaN(num) && num >= 0;
+      }, 'Credit limit cannot be negative.'),
+    statementDay: z
+      .number({ invalid_type_error: 'Please pick your statement day.' })
+      .min(1)
+      .max(31),
+    dueDateMode: z.enum(['fixed_day', 'days_after_statement']).default('days_after_statement'),
+    dueDay: z
+      .number({ invalid_type_error: 'Please pick your payment due day.' })
+      .min(1)
+      .max(31)
+      .optional(),
+    paymentDueDays: z
+      .number({ invalid_type_error: 'Please enter number of days (1-60).' })
+      .min(1, 'Must be at least 1 day.')
+      .max(60, 'Cannot exceed 60 days.')
+      .optional()
+      .nullable(),
+    shiftWeekendDueDate: z.boolean().default(true),
+    colorTheme: z.string().default('#0f172a'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.dueDateMode === 'days_after_statement') {
+      if (!data.paymentDueDays || data.paymentDueDays < 1 || data.paymentDueDays > 60) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Enter 1 to 60 days after statement.',
+          path: ['paymentDueDays'],
+        });
+      }
+    } else if (!data.dueDay || data.dueDay < 1 || data.dueDay > 31) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Please pick your payment due day.',
+        path: ['dueDay'],
+      });
+    }
+  });
 
 type CreditCardFormValues = z.infer<typeof creditCardFormSchema>;
 
@@ -117,7 +147,10 @@ export function CreditCardModal({ isOpen, onClose, card }: CreditCardModalProps)
       last4: '',
       creditLimit: '',
       statementDay: 15,
+      dueDateMode: 'days_after_statement',
       dueDay: 5,
+      paymentDueDays: 20,
+      shiftWeekendDueDate: true,
       colorTheme: '#0f172a',
     },
   });
@@ -140,7 +173,10 @@ export function CreditCardModal({ isOpen, onClose, card }: CreditCardModalProps)
           last4: card.last_4 || '',
           creditLimit: card.credit_limit ? String(card.credit_limit) : '',
           statementDay: Number(card.statement_day || 15),
+          dueDateMode: card.due_date_mode || 'fixed_day',
           dueDay: Number(card.due_day || 5),
+          paymentDueDays: card.payment_due_days ?? 20,
+          shiftWeekendDueDate: card.shift_weekend_due_date ?? true,
           colorTheme: card.color_theme || '#0f172a',
         });
       } else {
@@ -151,7 +187,10 @@ export function CreditCardModal({ isOpen, onClose, card }: CreditCardModalProps)
           last4: '',
           creditLimit: '',
           statementDay: 15,
+          dueDateMode: 'days_after_statement',
           dueDay: 5,
+          paymentDueDays: 20,
+          shiftWeekendDueDate: true,
           colorTheme: '#0f172a',
         });
       }
@@ -166,8 +205,21 @@ export function CreditCardModal({ isOpen, onClose, card }: CreditCardModalProps)
   const watchedLast4 = form.watch('last4');
   const watchedLimit = form.watch('creditLimit');
   const watchedColor = form.watch('colorTheme');
+  const watchedStatementDay = form.watch('statementDay');
+  const watchedDueDateMode = form.watch('dueDateMode');
+  const watchedDueDay = form.watch('dueDay');
+  const watchedPaymentDueDays = form.watch('paymentDueDays');
+  const watchedShiftWeekend = form.watch('shiftWeekendDueDate');
 
   const resolvedDisplayBank = watchedBank === 'Other Bank' ? watchedCustomBank || 'Bank Name' : watchedBank;
+
+  const previewDueInfo = calculateNextDueDate({
+    statement_day: watchedStatementDay || 15,
+    due_day: watchedDueDay || 5,
+    due_date_mode: watchedDueDateMode || 'days_after_statement',
+    payment_due_days: watchedPaymentDueDays ?? 20,
+    shift_weekend_due_date: watchedShiftWeekend ?? true,
+  });
 
   const onSubmit = (values: CreditCardFormValues) => {
     const finalBank = values.bankName === 'Other Bank' ? values.customBank?.trim() || 'Other Bank' : values.bankName;
@@ -178,7 +230,10 @@ export function CreditCardModal({ isOpen, onClose, card }: CreditCardModalProps)
       last4: values.last4.trim(),
       creditLimit: parseFloat(values.creditLimit.replace(/,/g, '')),
       statementDay: values.statementDay,
-      dueDay: values.dueDay,
+      dueDateMode: values.dueDateMode,
+      dueDay: values.dueDay || 5,
+      paymentDueDays: values.dueDateMode === 'days_after_statement' ? (values.paymentDueDays ?? 20) : null,
+      shiftWeekendDueDate: values.shiftWeekendDueDate ?? true,
       colorTheme: values.colorTheme,
     };
 
@@ -392,7 +447,7 @@ export function CreditCardModal({ isOpen, onClose, card }: CreditCardModalProps)
               />
 
               {/* Cycle Dates with Helper Popover */}
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-foreground">Billing Schedule</span>
                   <Popover>
@@ -413,14 +468,48 @@ export function CreditCardModal({ isOpen, onClose, card }: CreditCardModalProps)
                         <strong>Bill is made:</strong> The monthly date your bank finalizes your transactions and issues the bill.
                       </p>
                       <p className="text-muted-foreground">
-                        <strong>Pay by:</strong> The deadline by which your bill must be paid to avoid late fees and finance charges.
+                        <strong>Payment terms (N days):</strong> Most PH banks set due dates 18–25 days after your statement date, automatically moving Saturday or Sunday due dates to Monday.
                       </p>
                       <p className="text-muted-foreground">
-                        Both dates are printed on your physical or electronic monthly PDF statement.
+                        If your bank uses a fixed day every month instead, switch to <em>Fixed day</em>.
                       </p>
                     </PopoverContent>
                   </Popover>
                 </div>
+
+                {/* Due Date Mode Switcher (Dynamic N days vs Fixed Day) */}
+                <FormField
+                  control={form.control}
+                  name="dueDateMode"
+                  render={({ field }) => (
+                    <FormItem>
+                      <div className="bg-muted/50 p-1 rounded-xl grid grid-cols-2 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => field.onChange('days_after_statement')}
+                          className={`no-spring min-h-10 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                            field.value === 'days_after_statement'
+                              ? 'bg-card text-foreground shadow-2xs'
+                              : 'text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          N days after bill
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => field.onChange('fixed_day')}
+                          className={`no-spring min-h-10 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                            field.value === 'fixed_day'
+                              ? 'bg-card text-foreground shadow-2xs'
+                              : 'text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          Fixed day of month
+                        </button>
+                      </div>
+                    </FormItem>
+                  )}
+                />
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormField
@@ -441,23 +530,129 @@ export function CreditCardModal({ isOpen, onClose, card }: CreditCardModalProps)
                     )}
                   />
 
-                  <FormField
-                    control={form.control}
-                    name="dueDay"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Pay by</FormLabel>
-                        <FormControl>
-                          <DayOfMonthSelect
-                            value={field.value}
-                            onValueChange={field.onChange}
-                            placeholder="Select pay by day"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                  {watchedDueDateMode === 'days_after_statement' ? (
+                    <FormField
+                      control={form.control}
+                      name="paymentDueDays"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Pay within (days after bill)</FormLabel>
+                          <FormControl>
+                            <div className="relative">
+                              <Input
+                                type="number"
+                                min={1}
+                                max={60}
+                                inputMode="numeric"
+                                className="pr-14 text-base sm:text-sm"
+                                placeholder="20"
+                                value={field.value ?? ''}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  field.onChange(raw === '' ? null : parseInt(raw, 10));
+                                }}
+                                onBlur={field.onBlur}
+                              />
+                              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground pointer-events-none">
+                                days
+                              </span>
+                            </div>
+                          </FormControl>
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {[18, 20, 21, 25].map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => field.onChange(preset)}
+                                className={`no-spring px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                  field.value === preset
+                                    ? 'bg-primary/15 text-primary'
+                                    : 'bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground'
+                                }`}
+                              >
+                                {preset}d
+                              </button>
+                            ))}
+                          </div>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  ) : (
+                    <FormField
+                      control={form.control}
+                      name="dueDay"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Pay by</FormLabel>
+                          <FormControl>
+                            <DayOfMonthSelect
+                              value={field.value ?? 5}
+                              onValueChange={field.onChange}
+                              placeholder="Select pay by day"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                </div>
+
+                {/* Weekend Banking-Day Shift Toggle */}
+                <FormField
+                  control={form.control}
+                  name="shiftWeekendDueDate"
+                  render={({ field }) => (
+                    <FormItem className="flex items-center justify-between gap-4 rounded-xl bg-muted/40 p-3.5">
+                      <div className="space-y-0.5">
+                        <FormLabel className="text-sm font-medium text-foreground cursor-pointer">
+                          Move weekend due dates to Monday
+                        </FormLabel>
+                        <FormDescription className="text-xs">
+                          If due date falls on Saturday or Sunday, automatically move it to the next banking day.
+                        </FormDescription>
+                      </div>
+                      <FormControl>
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                          aria-label="Move weekend due dates to Monday"
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+
+                {/* Live Schedule Preview Well */}
+                <div className="rounded-xl bg-primary/5 p-3.5 flex items-start gap-3 text-xs">
+                  <div className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <CalendarClock className="size-4" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-foreground">
+                      Next payment due:{' '}
+                      {previewDueInfo.nextDueDate.toLocaleDateString('en-US', {
+                        weekday: 'short',
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                        timeZone: 'UTC',
+                      })}
+                    </p>
+                    <p className="text-muted-foreground">
+                      {previewDueInfo.wasShiftedFromWeekend && previewDueInfo.rawDueDate
+                        ? `Automatically moved from ${previewDueInfo.rawDueDate.toLocaleDateString('en-US', {
+                            weekday: 'short',
+                            month: 'short',
+                            day: 'numeric',
+                            timeZone: 'UTC',
+                          })} to next banking day.`
+                        : watchedDueDateMode === 'days_after_statement'
+                          ? `Calculated dynamically every month (${watchedPaymentDueDays || 20} days after Day ${watchedStatementDay || 15} cutoff).`
+                          : `Fixed on Day ${watchedDueDay || 5} of month.`}
+                    </p>
+                  </div>
                 </div>
               </div>
 

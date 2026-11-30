@@ -49,27 +49,55 @@ export const transactionSchema = z
     }
   );
 
-export const creditCardSchema = z.object({
-  name: z.string().min(2, 'Card nickname is required (e.g. BDO Gold)'),
-  bankName: z.string().min(2, 'Bank name is required (e.g. BDO, BPI, UnionBank)'),
-  last4: z
-    .string()
-    .length(4, 'Enter exactly the last 4 digits')
-    .regex(/^\d{4}$/, 'Must be 4 numbers'),
-  creditLimit: z.coerce.number().min(0, 'Credit limit cannot be negative').default(0),
-  statementDay: z.coerce
-    .number()
-    .int()
-    .min(1, 'Day must be between 1 and 31')
-    .max(31, 'Day must be between 1 and 31'),
-  dueDay: z.coerce
-    .number()
-    .int()
-    .min(1, 'Day must be between 1 and 31')
-    .max(31, 'Day must be between 1 and 31'),
-  colorTheme: z.string().default('slate'),
-  remindersEnabled: z.boolean().default(true).optional(),
-});
+export const creditCardSchema = z
+  .object({
+    name: z.string().min(2, 'Card nickname is required (e.g. BDO Gold)'),
+    bankName: z.string().min(2, 'Bank name is required (e.g. BDO, BPI, UnionBank)'),
+    last4: z
+      .string()
+      .length(4, 'Enter exactly the last 4 digits')
+      .regex(/^\d{4}$/, 'Must be 4 numbers'),
+    creditLimit: z.coerce.number().min(0, 'Credit limit cannot be negative').default(0),
+    statementDay: z.coerce
+      .number()
+      .int()
+      .min(1, 'Day must be between 1 and 31')
+      .max(31, 'Day must be between 1 and 31'),
+    dueDateMode: z.enum(['fixed_day', 'days_after_statement']).default('fixed_day'),
+    dueDay: z.coerce
+      .number()
+      .int()
+      .min(1, 'Day must be between 1 and 31')
+      .max(31, 'Day must be between 1 and 31')
+      .optional(),
+    paymentDueDays: z.coerce
+      .number()
+      .int()
+      .min(1, 'Payment window must be between 1 and 60 days')
+      .max(60, 'Payment window must be between 1 and 60 days')
+      .optional()
+      .nullable(),
+    shiftWeekendDueDate: z.boolean().default(true),
+    colorTheme: z.string().default('slate'),
+    remindersEnabled: z.boolean().default(true).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.dueDateMode === 'days_after_statement') {
+      if (!data.paymentDueDays || data.paymentDueDays < 1 || data.paymentDueDays > 60) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Please enter the number of days after statement date (1-60).',
+          path: ['paymentDueDays'],
+        });
+      }
+    } else if (!data.dueDay || data.dueDay < 1 || data.dueDay > 31) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Payment due day must be between 1 and 31.',
+        path: ['dueDay'],
+      });
+    }
+  });
 
 export const loanSchema = z.object({
   contactId: z.string().uuid().optional().nullable(),

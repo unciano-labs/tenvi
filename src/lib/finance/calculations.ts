@@ -6,8 +6,13 @@
 import { CURRENCY_SYMBOL } from '@/lib/constants';
 import { convertCurrency } from './fx';
 import { calculateAmortizationSchedule } from './amortizationEngine';
-import { resolveFirstInstallmentDueDate } from './dateResolver';
-import type { DueSoonCardItem, CardDueDetails } from '@/types';
+import {
+  resolveFirstInstallmentDueDate,
+  resolveCycleDueDate,
+  type CardDueScheduleConfig,
+  type DueDateMode,
+} from './dateResolver';
+import type { DueSoonCardItem, CardDueDetails, CreditCardDueDateMode } from '@/types';
 export type { DueSoonCardItem, CardDueDetails };
 
 /**
@@ -45,40 +50,32 @@ export function formatDate(dateStr: string | Date | null | undefined): string {
 
 export interface DueDateInfo {
   nextDueDate: Date;
+  rawDueDate?: Date;
+  wasShiftedFromWeekend?: boolean;
   daysRemaining: number;
   label: string;
   urgency: 'critical' | 'warning' | 'normal';
 }
 
-/**
- * Calculate the next due date given a card's day-of-month due day
- */
-export function calculateNextDueDate(dueDay: number, fromDate: Date = getTodayManila()): DueDateInfo {
-  const year = fromDate.getUTCFullYear();
-  const month = fromDate.getUTCMonth();
-  const todayDate = fromDate.getUTCDate();
+export interface CardScheduleInput {
+  statement_day?: number | null;
+  due_day?: number | null;
+  due_date_mode?: CreditCardDueDateMode | DueDateMode | null;
+  payment_due_days?: number | null;
+  shift_weekend_due_date?: boolean | null;
+  statementDay?: number | null;
+  dueDay?: number | null;
+  dueDateMode?: CreditCardDueDateMode | DueDateMode | null;
+  paymentDueDays?: number | null;
+  shiftWeekendDueDate?: boolean | null;
+}
 
-  // Determine target month/year
-  let targetMonth = month;
-  let targetYear = year;
-
-  if (dueDay < todayDate) {
-    // Due day already passed this month, moves to next month
-    targetMonth = month + 1;
-    if (targetMonth > 11) {
-      targetMonth = 0;
-      targetYear = year + 1;
-    }
-  }
-
-  // Handle month length (e.g. Feb 30 -> Feb 28/29)
-  const maxDaysInMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
-  const clampedDay = Math.min(dueDay, maxDaysInMonth);
-
-  const nextDueDate = new Date(Date.UTC(targetYear, targetMonth, clampedDay));
-
-  // Normalize midnight for clean day subtraction
-  const todayMidnight = new Date(Date.UTC(year, month, todayDate));
+function buildDueDateInfoResult(
+  nextDueDate: Date,
+  todayMidnight: Date,
+  rawDueDate?: Date,
+  wasShiftedFromWeekend = false
+): DueDateInfo {
   const diffTime = nextDueDate.getTime() - todayMidnight.getTime();
   const daysRemaining = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
@@ -101,10 +98,81 @@ export function calculateNextDueDate(dueDay: number, fromDate: Date = getTodayMa
 
   return {
     nextDueDate,
+    rawDueDate,
+    wasShiftedFromWeekend,
     daysRemaining,
     label,
     urgency,
   };
+}
+
+/**
+ * Calculate the next due date given either a fixed day-of-month (number)
+ * or a full credit card schedule config (dynamic N days + weekend banking-day shift).
+ */
+export function calculateNextDueDate(
+  dueDayOrCard: number | CardScheduleInput,
+  fromDate: Date = getTodayManila()
+): DueDateInfo {
+  const year = fromDate.getUTCFullYear();
+  const month = fromDate.getUTCMonth();
+  const todayDate = fromDate.getUTCDate();
+  const todayMidnight = new Date(Date.UTC(year, month, todayDate));
+
+  if (typeof dueDayOrCard === 'object' && dueDayOrCard !== null) {
+    const config: CardDueScheduleConfig = {
+      statementDay: Number(dueDayOrCard.statement_day ?? dueDayOrCard.statementDay ?? 15),
+      dueDay: Number(dueDayOrCard.due_day ?? dueDayOrCard.dueDay ?? 5),
+      dueDateMode: dueDayOrCard.due_date_mode ?? dueDayOrCard.dueDateMode ?? 'fixed_day',
+      paymentDueDays: dueDayOrCard.payment_due_days ?? dueDayOrCard.paymentDueDays ?? null,
+      shiftWeekendDueDate:
+        dueDayOrCard.shift_weekend_due_date ?? dueDayOrCard.shiftWeekendDueDate ?? true,
+    };
+
+    for (const offset of [-1, 0, 1, 2]) {
+      let cMonth = month + offset;
+      let cYear = year;
+      while (cMonth < 0) {
+        cMonth += 12;
+        cYear -= 1;
+      }
+      while (cMonth > 11) {
+        cMonth -= 12;
+        cYear += 1;
+      }
+      const resolved = resolveCycleDueDate(cYear, cMonth, config);
+      if (resolved.dueDateObj.getTime() >= todayMidnight.getTime()) {
+        return buildDueDateInfoResult(
+          resolved.dueDateObj,
+          todayMidnight,
+          resolved.rawDueDateObj,
+          resolved.wasShiftedFromWeekend
+        );
+      }
+    }
+  }
+
+  const dueDay = typeof dueDayOrCard === 'number' ? dueDayOrCard : 5;
+
+  // Determine target month/year
+  let targetMonth = month;
+  let targetYear = year;
+
+  if (dueDay < todayDate) {
+    // Due day already passed this month, moves to next month
+    targetMonth = month + 1;
+    if (targetMonth > 11) {
+      targetMonth = 0;
+      targetYear = year + 1;
+    }
+  }
+
+  // Handle month length (e.g. Feb 30 -> Feb 28/29)
+  const maxDaysInMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(dueDay, maxDaysInMonth);
+
+  const nextDueDate = new Date(Date.UTC(targetYear, targetMonth, clampedDay));
+  return buildDueDateInfoResult(nextDueDate, todayMidnight);
 }
 
 /**
@@ -196,6 +264,8 @@ export interface StatementGroup {
   cycleEndDateFormatted: string; // e.g. "Oct 15, 2026"
   dueDate: string; // YYYY-MM-DD
   dueDateFormatted: string; // e.g. "Nov 5, 2026"
+  rawDueDate?: string; // YYYY-MM-DD before weekend shift
+  wasShiftedFromWeekend?: boolean;
   daysUntilDue: number;
   status: 'current_unbilled' | 'billed_due_soon' | 'closed' | 'scheduled_future';
   statusLabel: string;
@@ -212,7 +282,7 @@ export interface StatementGroup {
 
 /**
  * Group transactions for a credit card into billing statement cycles
- * based on statement cutoff day and payment due day.
+ * based on statement cutoff day and payment due day (or dynamic N-day + weekend shift).
  */
 export function groupTransactionsByStatementDate(
   transactions: any[],
@@ -221,7 +291,12 @@ export function groupTransactionsByStatementDate(
   referenceDate: Date = new Date(),
   pastMonthsCount: number | any[] = 12,
   linkedLoans: any[] = [],
-  linkedLiabilities: any[] = []
+  linkedLiabilities: any[] = [],
+  scheduleConfig?: {
+    dueDateMode?: CreditCardDueDateMode | DueDateMode | null;
+    paymentDueDays?: number | null;
+    shiftWeekendDueDate?: boolean | null;
+  }
 ): StatementGroup[] {
   let effectivePastMonths = 12;
   let effectiveLoans = linkedLoans;
@@ -291,19 +366,19 @@ export function groupTransactionsByStatementDate(
     const cycleStartDate = new Date(prevCutoffDate);
     cycleStartDate.setDate(cycleStartDate.getDate() + 1);
 
-    // Payment Due Date
-    let dueMonth = cycleMonth;
-    let dueYear = cycleYear;
-    if (safeDueDay <= clampedCutoff) {
-      dueMonth += 1;
-      if (dueMonth > 11) {
-        dueMonth = 0;
-        dueYear += 1;
-      }
-    }
-    const maxDaysDueMonth = new Date(dueYear, dueMonth + 1, 0).getDate();
-    const clampedDue = Math.min(safeDueDay, maxDaysDueMonth);
-    const dueDate = new Date(dueYear, dueMonth, clampedDue);
+    // Payment Due Date (supports dynamic N days + weekend banking-day shift)
+    const resolvedDue = resolveCycleDueDate(cycleYear, cycleMonth, {
+      statementDay: safeStatementDay,
+      dueDay: safeDueDay,
+      dueDateMode: scheduleConfig?.dueDateMode ?? 'fixed_day',
+      paymentDueDays: scheduleConfig?.paymentDueDays ?? null,
+      shiftWeekendDueDate: scheduleConfig ? (scheduleConfig.shiftWeekendDueDate ?? true) : false,
+    });
+    const dueDate = new Date(
+      resolvedDue.dueDateObj.getUTCFullYear(),
+      resolvedDue.dueDateObj.getUTCMonth(),
+      resolvedDue.dueDateObj.getUTCDate()
+    );
 
     const statementKey = `${cycleYear}-${String(cycleMonth + 1).padStart(2, '0')}`;
     const isCurrentCycle = statementKey === currentCycleKey;
@@ -343,6 +418,8 @@ export function groupTransactionsByStatementDate(
       cycleEndDateFormatted: formatDate(cutoffDate),
       dueDate: formatISO(dueDate),
       dueDateFormatted: formatDate(dueDate),
+      rawDueDate: resolvedDue.rawDueDate,
+      wasShiftedFromWeekend: resolvedDue.wasShiftedFromWeekend,
       daysUntilDue: diffDays,
       status,
       statusLabel,
@@ -763,6 +840,8 @@ export interface CardSpendRecommendation {
   nextCutoffDateFormatted: string; // e.g. "Oct 20, 2026"
   paymentDueDate: string; // YYYY-MM-DD
   paymentDueDateFormatted: string; // e.g. "Nov 12, 2026"
+  rawPaymentDueDate?: string;
+  wasShiftedFromWeekend?: boolean;
   totalDirectSpend: number;
   totalSwipedLoans: number;
   totalUtilized: number;
@@ -897,19 +976,19 @@ export function calculateOptimalCardToSwipe(
       Math.round((nextCutoffDate.getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24))
     );
 
-    // Payment due date for that statement
-    let dueMonth = billCutoffMonth;
-    let dueYear = billCutoffYear;
-    if (safeDueDay <= clampedBillCutoff) {
-      dueMonth += 1;
-      if (dueMonth > 11) {
-        dueMonth = 0;
-        dueYear += 1;
-      }
-    }
-    const maxDaysDue = new Date(dueYear, dueMonth + 1, 0).getDate();
-    const clampedDue = Math.min(safeDueDay, maxDaysDue);
-    const paymentDueDate = new Date(dueYear, dueMonth, clampedDue);
+    // Payment due date for that statement (supports dynamic N days + weekend banking shift)
+    const resolvedDue = resolveCycleDueDate(billCutoffYear, billCutoffMonth, {
+      statementDay: safeStatementDay,
+      dueDay: safeDueDay,
+      dueDateMode: card.due_date_mode ?? 'fixed_day',
+      paymentDueDays: card.payment_due_days ?? null,
+      shiftWeekendDueDate: card.shift_weekend_due_date ?? true,
+    });
+    const paymentDueDate = new Date(
+      resolvedDue.dueDateObj.getUTCFullYear(),
+      resolvedDue.dueDateObj.getUTCMonth(),
+      resolvedDue.dueDateObj.getUTCDate()
+    );
 
     const floatDays = Math.max(
       1,
@@ -963,6 +1042,8 @@ export function calculateOptimalCardToSwipe(
       nextCutoffDateFormatted: formatDate(nextCutoffDate),
       paymentDueDate: formatISO(paymentDueDate),
       paymentDueDateFormatted: formatDate(paymentDueDate),
+      rawPaymentDueDate: resolvedDue.rawDueDate,
+      wasShiftedFromWeekend: resolvedDue.wasShiftedFromWeekend,
       totalDirectSpend: cardDirectSpend,
       totalSwipedLoans: cardSwipedLoans,
       totalUtilized,
@@ -1540,6 +1621,9 @@ export function calculateCardDueDetails(
     last_4?: string | null;
     statement_day?: number | null;
     due_day?: number | null;
+    due_date_mode?: CreditCardDueDateMode | DueDateMode | null;
+    payment_due_days?: number | null;
+    shift_weekend_due_date?: boolean | null;
     latest_statement?: {
       id?: string;
       billed_amount?: number | string | null;
@@ -1628,7 +1712,12 @@ export function calculateCardDueDetails(
     referenceDate,
     6,
     cardLoans,
-    cardLibs
+    cardLibs,
+    {
+      dueDateMode: card.due_date_mode ?? 'fixed_day',
+      paymentDueDays: card.payment_due_days ?? null,
+      shiftWeekendDueDate: card.shift_weekend_due_date ?? true,
+    }
   );
 
   // Check billed cycles (past or due soon)
@@ -1671,6 +1760,8 @@ export function calculateCardDueDetails(
       statementId: undefined,
       dueDate: earliestDueGroup.dueDate,
       dueDateFormatted: earliestDueGroup.dueDateFormatted,
+      rawDueDate: earliestDueGroup.rawDueDate,
+      wasShiftedFromWeekend: earliestDueGroup.wasShiftedFromWeekend,
       cycleEnd: earliestDueGroup.statementDate,
       daysRemaining,
       amountDue: totalBilledDue,
@@ -1700,6 +1791,8 @@ export function calculateCardDueDetails(
       statementId: undefined,
       dueDate: currentUnbilledGroup.dueDate,
       dueDateFormatted: currentUnbilledGroup.dueDateFormatted,
+      rawDueDate: currentUnbilledGroup.rawDueDate,
+      wasShiftedFromWeekend: currentUnbilledGroup.wasShiftedFromWeekend,
       daysRemaining: currentUnbilledGroup.daysUntilDue,
       amountDue: 0, // Unbilled - not due yet for current cycle!
       totalUnbilled: unbilledTotal,
@@ -1710,7 +1803,7 @@ export function calculateCardDueDetails(
   }
 
   // Fallback if card has no activity
-  const nextDue = calculateNextDueDate(card.due_day || 5, referenceDate);
+  const nextDue = calculateNextDueDate(card, referenceDate);
   return {
     cardId,
     cardName,
@@ -1719,6 +1812,8 @@ export function calculateCardDueDetails(
     statementId: undefined,
     dueDate: nextDue.nextDueDate.toISOString().split('T')[0],
     dueDateFormatted: formatDate(nextDue.nextDueDate),
+    rawDueDate: nextDue.rawDueDate ? nextDue.rawDueDate.toISOString().split('T')[0] : undefined,
+    wasShiftedFromWeekend: nextDue.wasShiftedFromWeekend,
     daysRemaining: nextDue.daysRemaining,
     amountDue: 0,
     isDueSoon: false,
