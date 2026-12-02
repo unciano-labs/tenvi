@@ -34,12 +34,25 @@ interface AmortizationScheduleModalProps {
   isOpen: boolean;
   onClose: () => void;
   liability: Liability | null;
+  onInstallmentToggled?: (params: {
+    liabilityId: string;
+    installmentNumber: number;
+    isPaid: boolean;
+    paidInstallmentNumbers: number[];
+    currentPrincipalBalance: number;
+    status: Liability['status'];
+    dueDate?: string;
+    principalAmount?: number;
+    interestAmount?: number;
+    createdTransactionIds?: string[];
+  }) => void;
 }
 
 export function AmortizationScheduleModal({
   isOpen,
   onClose,
   liability,
+  onInstallmentToggled,
 }: AmortizationScheduleModalProps) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -132,6 +145,22 @@ export function AmortizationScheduleModal({
             ? `Month #${installmentNumber} marked as paid!`
             : `Month #${installmentNumber} marked as unpaid.`
         );
+        const toggledRow = scheduleData?.schedule.find(
+          (r) => r.installmentNumber === installmentNumber
+        );
+        onInstallmentToggled?.({
+          liabilityId: liability.id,
+          installmentNumber,
+          isPaid: nextIsPaid,
+          paidInstallmentNumbers: res.paidInstallmentNumbers ?? nextPaidList,
+          currentPrincipalBalance:
+            res.currentPrincipalBalance ?? Number(liability.current_principal_balance || 0),
+          status: (res.status as Liability['status']) ?? liability.status,
+          dueDate: toggledRow?.dueDate,
+          principalAmount: toggledRow?.principalAmount,
+          interestAmount: toggledRow?.interestAmount,
+          createdTransactionIds: res.createdTransactionIds,
+        });
         startTransition(() => {
           router.refresh();
         });

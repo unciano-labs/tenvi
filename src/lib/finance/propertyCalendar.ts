@@ -4,8 +4,14 @@
  * date range expansion, and multi-date batch transaction payload building.
  */
 
-import { PropertyCalendarEvent, RemittanceProvider } from '@/types';
+import {
+  Liability,
+  PropertyCalendarEvent,
+  RemittanceProvider,
+  Transaction,
+} from '@/types';
 import { calculateSplitShares } from './calculations';
+import { calculateAmortizationSchedule } from './amortizationEngine';
 
 export interface CalendarLedgerItem {
   id: string;
@@ -19,6 +25,7 @@ export interface CalendarLedgerItem {
   status?: string;
   loanId?: string;
   txId?: string;
+  liabilityId?: string;
 }
 
 export interface CalendarGridCell {
@@ -243,7 +250,7 @@ export function aggregatePropertyMonthLedger(
       totalIncomeCents += amtCents;
       incomeCount += 1;
       dayEntry.incomeTotal = Number(((Math.round(dayEntry.incomeTotal * 100) + amtCents) / 100).toFixed(2));
-    } else if (item.kind === 'expense' || item.kind === 'advance') {
+    } else if (item.kind === 'expense' || item.kind === 'advance' || item.kind === 'transfer') {
       totalSpentCents += amtCents;
       expenseCount += 1;
       dayEntry.expenseTotal = Number(((Math.round(dayEntry.expenseTotal * 100) + amtCents) / 100).toFixed(2));
@@ -686,4 +693,212 @@ export function buildRemittanceTransactionNote(params: {
   const rangeSuffix = ` (${tag.length <= 220 ? tag : `${sortedDates[0]} to ${sortedDates[sortedDates.length - 1]}`})`;
   const maxPrefixLen = Math.max(20, 300 - rangeSuffix.length);
   return `${baseTitle.slice(0, maxPrefixLen).trim()}${rangeSuffix}`.slice(0, 300);
+}
+
+/**
+ * Deterministic note prefix linking a bili_transactions row to a specific
+ * amortization schedule installment (used across all liability types).
+ */
+export function buildLiabilityInstallmentNoteTag(
+  liabilityName: string,
+  installmentNumber: number
+): string {
+  return `${liabilityName} — Installment #${installmentNumber}`;
+}
+
+export interface LiabilityInstallmentTxPayload {
+  installmentNumber: number;
+  property_id: string;
+  amount: number;
+  kind: 'transfer' | 'expense';
+  payment_method: 'cash' | 'bank_transfer';
+  credit_card_id: null;
+  savings_id: null;
+  occurred_on: string;
+  note: string;
+  part: 'principal' | 'interest';
+}
+
+/**
+ * Builds transaction payloads for paid installments of ANY liability amortization schedule
+ * (mortgage, auto_loan, personal_loan, business_loan, student_loan, credit_card_installment, other)
+ * when linked to a property/asset.
+ */
+export function buildPaidInstallmentTxPayloads(
+  liability: Pick<
+    Liability,
+    | 'id'
+    | 'name'
+    | 'property_id'
+    | 'original_principal'
+    | 'current_principal_balance'
+    | 'annual_interest_rate'
+    | 'interest_rate_type'
+    | 'interest_rate'
+    | 'term_months'
+    | 'monthly_payment'
+    | 'is_amortization_overridden'
+    | 'due_day'
+    | 'start_date'
+    | 'first_payment_date'
+    | 'paid_installment_numbers'
+    | 'savings_id'
+  >,
+  onlyInstallmentNumbers?: number[]
+): LiabilityInstallmentTxPayload[] {
+  if (!liability.property_id || Number(liability.term_months || 0) <= 0) {
+    return [];
+  }
+
+  const paidSet = new Set(
+    onlyInstallmentNumbers ??
+      (Array.isArray(liability.paid_installment_numbers)
+        ? liability.paid_installment_numbers
+        : [])
+  );
+  if (paidSet.size === 0) return [];
+
+  const rateType = liability.interest_rate_type || 'annual';
+  const rateValue =
+    liability.interest_rate !== undefined && liability.interest_rate !== null
+      ? Number(liability.interest_rate)
+      : Number(liability.annual_interest_rate || 0);
+
+  const schedule = calculateAmortizationSchedule({
+    principal: Number(
+      liability.original_principal || liability.current_principal_balance || 0
+    ),
+    annualInterestRate: Number(liability.annual_interest_rate || 0),
+    termMonths: Number(liability.term_months),
+    startDate: liability.start_date || undefined,
+    monthlyDueDay: liability.due_day || 15,
+    rateType,
+    interestRate: rateValue,
+    monthlyPayment: Number(liability.monthly_payment || 0),
+    isAmortizationOverridden: Boolean(liability.is_amortization_overridden),
+    firstPaymentDate: liability.first_payment_date || null,
+    paidInstallmentNumbers: Array.from(paidSet),
+  });
+
+  const paymentMethod: 'cash' | 'bank_transfer' = liability.savings_id
+    ? 'bank_transfer'
+    : 'cash';
+  const payloads: LiabilityInstallmentTxPayload[] = [];
+
+  for (const row of schedule.schedule) {
+    if (!paidSet.has(row.installmentNumber)) continue;
+    const tag = buildLiabilityInstallmentNoteTag(
+      liability.name,
+      row.installmentNumber
+    );
+
+    if (row.principalAmount > 0) {
+      payloads.push({
+        installmentNumber: row.installmentNumber,
+        property_id: liability.property_id,
+        amount: row.principalAmount,
+        kind: 'transfer',
+        payment_method: paymentMethod,
+        credit_card_id: null,
+        savings_id: null,
+        occurred_on: row.dueDate,
+        note: row.interestAmount > 0 ? `${tag} (Principal)` : tag,
+        part: 'principal',
+      });
+    }
+
+    if (row.interestAmount > 0) {
+      payloads.push({
+        installmentNumber: row.installmentNumber,
+        property_id: liability.property_id,
+        amount: row.interestAmount,
+        kind: 'expense',
+        payment_method: paymentMethod,
+        credit_card_id: null,
+        savings_id: null,
+        occurred_on: row.dueDate,
+        note: `${tag} (Interest)`,
+        part: 'interest',
+      });
+    }
+  }
+
+  return payloads;
+}
+
+/**
+ * Derives synthetic Transaction entries for any pre-existing paid installments
+ * in liability amortization schedules that don't yet have a persisted row in bili_transactions.
+ * Ensures all asset-linked schedules (mortgage, auto loan, personal loan, etc.) show in ledger data.
+ */
+export function deriveMissingPaidInstallmentTransactions(
+  liabilities: Liability[],
+  existingTransactions: Transaction[]
+): Transaction[] {
+  if (!liabilities || liabilities.length === 0) return [];
+
+  const derived: Transaction[] = [];
+
+  for (const lib of liabilities) {
+    if (
+      !lib.property_id ||
+      Number(lib.term_months || 0) <= 0 ||
+      !Array.isArray(lib.paid_installment_numbers) ||
+      lib.paid_installment_numbers.length === 0
+    ) {
+      continue;
+    }
+
+    const payloads = buildPaidInstallmentTxPayloads(lib);
+    if (payloads.length === 0) continue;
+
+    const propTxs = existingTransactions.filter(
+      (t) => t.property_id === lib.property_id
+    );
+
+    // Group payloads by installmentNumber so a matched installment skips both principal & interest
+    const matchedInstallments = new Set<number>();
+    for (const p of payloads) {
+      if (matchedInstallments.has(p.installmentNumber)) continue;
+      const tag = buildLiabilityInstallmentNoteTag(lib.name, p.installmentNumber);
+      const alreadySynced = propTxs.some((t) => {
+        const note = (t.note || '').trim();
+        if (note.startsWith(tag)) return true;
+        if (
+          t.occurred_on?.slice(0, 10) === p.occurred_on &&
+          note === `Payment for ${lib.name}`
+        ) {
+          return true;
+        }
+        return false;
+      });
+      if (alreadySynced) {
+        matchedInstallments.add(p.installmentNumber);
+      }
+    }
+
+    for (const p of payloads) {
+      if (matchedInstallments.has(p.installmentNumber)) continue;
+      derived.push({
+        id: `amort-${lib.id}-${p.installmentNumber}-${p.part}`,
+        website_id: lib.website_id,
+        user_id: lib.user_id,
+        kind: p.kind,
+        amount: p.amount,
+        category_id: null,
+        category: null,
+        payment_method: p.payment_method,
+        credit_card_id: null,
+        credit_card: null,
+        savings_id: null,
+        transfer_to_savings_id: null,
+        property_id: p.property_id,
+        occurred_on: p.occurred_on,
+        note: p.note,
+        created_at: lib.created_at || new Date().toISOString(),
+      });
+    }
+  }
+
+  return derived;
 }

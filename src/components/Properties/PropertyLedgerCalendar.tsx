@@ -60,6 +60,7 @@ interface PropertyLedgerCalendarProps {
   onEditCalendarEvent?: (event: PropertyCalendarEvent) => void;
   remittanceByTxId?: Record<string, PropertyRemittance>;
   onInspectRemittance?: (remittance: PropertyRemittance) => void;
+  onOpenLiabilitySchedule?: (liabilityId: string) => void;
   deletingTxId?: string | null;
   onEventDeleted?: () => void;
 }
@@ -84,6 +85,7 @@ export function PropertyLedgerCalendar({
   onEditCalendarEvent,
   remittanceByTxId,
   onInspectRemittance,
+  onOpenLiabilitySchedule,
   deletingTxId,
   onEventDeleted,
 }: PropertyLedgerCalendarProps) {
@@ -120,7 +122,7 @@ export function PropertyLedgerCalendar({
         const cents = Math.round(Number(item.amount || 0) * 100);
         if (item.kind === 'income') {
           incCents += cents;
-        } else if (item.kind === 'expense' || item.kind === 'advance') {
+        } else if (item.kind === 'expense' || item.kind === 'advance' || item.kind === 'transfer') {
           expCents += cents;
         }
       }
@@ -1046,6 +1048,17 @@ export function PropertyLedgerCalendar({
                             <Trash2 className="size-3.5" />
                           </Button>
                         </>
+                      ) : item.liabilityId && onOpenLiabilitySchedule ? (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="soft"
+                          onClick={() => onOpenLiabilitySchedule(item.liabilityId!)}
+                          className="rounded-lg text-2xs font-semibold h-7 px-2"
+                          title="Open Amortization Schedule"
+                        >
+                          Schedule
+                        </Button>
                       ) : null}
                     </div>
                   </div>

@@ -73,6 +73,8 @@ import {
   filterLedgerItemsByMonth,
   parseSingleAmountDates,
   buildRemittanceTransactionNote,
+  buildLiabilityInstallmentNoteTag,
+  deriveMissingPaidInstallmentTransactions,
 } from '@/lib/finance/propertyCalendar';
 import { PropertyModal } from '@/components/Forms/PropertyModal';
 import {
@@ -144,6 +146,7 @@ export interface UnifiedPropertyLedgerItem {
   status?: string;
   loanId?: string;
   txId?: string;
+  liabilityId?: string;
 }
 
 interface OptimisticTxItem {
@@ -483,10 +486,25 @@ export function PropertyDetailsClient({
   const [kindFilter, setKindFilter] = useState<'all' | 'advance' | 'expense' | 'income'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Include any pre-existing paid installments from linked liability amortization schedules
+  // that don't yet have persisted bili_transactions rows.
+  const effectiveTransactions = useMemo(() => {
+    const derived = deriveMissingPaidInstallmentTransactions(
+      liabilities,
+      transactions
+    );
+    return derived.length > 0 ? [...transactions, ...derived] : transactions;
+  }, [transactions, liabilities]);
+
   // Financial calculations (automatically factoring in linked mortgages/liabilities & payables)
   const financials = useMemo(() => {
-    return calculatePropertyFinancials(property, transactions, liabilities, payables);
-  }, [property, transactions, liabilities, payables]);
+    return calculatePropertyFinancials(
+      property,
+      effectiveTransactions,
+      liabilities,
+      payables
+    );
+  }, [property, effectiveTransactions, liabilities, payables]);
 
   // Debt & Equity calculations
   const totalLinkedLiabilities = useMemo(() => {
@@ -537,19 +555,30 @@ export function PropertyDetailsClient({
   const unifiedLedgerItems: UnifiedPropertyLedgerItem[] = useMemo(() => {
     const list: UnifiedPropertyLedgerItem[] = [];
 
-    // 1. Transactions from bili_transactions
-    transactions.forEach((t) => {
+    // 1. Transactions from bili_transactions + derived pre-existing paid schedule installments
+    effectiveTransactions.forEach((t) => {
+      const isDerivedAmort = t.id.startsWith('amort-');
+      const derivedLibId = isDerivedAmort
+        ? liabilities.find((l) => t.id.startsWith(`amort-${l.id}-`))?.id
+        : undefined;
       list.push({
-        id: `tx-${t.id}`,
+        id: isDerivedAmort ? t.id : `tx-${t.id}`,
         kind: t.kind,
-        title: t.note || (t.kind === 'income' ? 'Asset Revenue' : t.kind === 'transfer' ? 'Asset Transfer' : 'Operating Expense'),
-        categoryName: t.category?.name,
+        title:
+          t.note ||
+          (t.kind === 'income'
+            ? 'Asset Revenue'
+            : t.kind === 'transfer'
+            ? 'Asset Debt Payment'
+            : 'Operating Expense'),
+        categoryName: isDerivedAmort ? 'Amortization Schedule' : t.category?.name,
         amount: Number(t.amount || 0),
         occurredOn: t.occurred_on,
         paymentMethod: t.payment_method,
         creditCard: t.credit_card,
         isAdvance: false,
-        txId: t.id,
+        txId: isDerivedAmort ? undefined : t.id,
+        liabilityId: derivedLibId,
       });
     });
 
@@ -576,7 +605,7 @@ export function PropertyDetailsClient({
     return list.sort(
       (a, b) => new Date(b.occurredOn).getTime() - new Date(a.occurredOn).getTime()
     );
-  }, [transactions, payables]);
+  }, [effectiveTransactions, liabilities, payables]);
 
   // Month-scoped unified ledger items (shared by both Calendar and List views)
   const monthScopedLedgerItems = useMemo(() => {
@@ -592,6 +621,8 @@ export function PropertyDetailsClient({
           ? true
           : kindFilter === 'advance'
           ? item.isAdvance
+          : kindFilter === 'expense'
+          ? item.kind === 'expense' || item.kind === 'transfer'
           : item.kind === kindFilter;
 
       const matchesSearch =
@@ -610,7 +641,7 @@ export function PropertyDetailsClient({
     let advances = 0;
     for (const item of monthScopedLedgerItems) {
       if (item.isAdvance) advances++;
-      else if (item.kind === 'expense') expenses++;
+      else if (item.kind === 'expense' || item.kind === 'transfer') expenses++;
       else if (item.kind === 'income') income++;
     }
     return {
@@ -2319,6 +2350,10 @@ export function PropertyDetailsClient({
             onEditCalendarEvent={handleEditCalendarEvent}
             remittanceByTxId={remittanceByTxId}
             onInspectRemittance={(r) => setReviewingRemittance(r)}
+            onOpenLiabilitySchedule={(libId) => {
+              const targetLib = liabilities.find((l) => l.id === libId);
+              if (targetLib) setSelectedAmortizationLiability(targetLib);
+            }}
           />
         ) : filteredLedgerItems.length === 0 ? (
           <div className="text-center py-12 space-y-3">
@@ -2500,6 +2535,8 @@ export function PropertyDetailsClient({
                             ? item.status === 'paid'
                               ? 'Settled'
                               : 'Payable Owed'
+                            : item.kind === 'transfer'
+                            ? 'Debt payment'
                             : item.kind}
                         </span>
                       </div>
@@ -2533,6 +2570,19 @@ export function PropertyDetailsClient({
                             <Trash2 className="w-4 h-4" />
                           </Button>
                         </>
+                      ) : item.liabilityId ? (
+                        <Button
+                          size="xs"
+                          variant="soft"
+                          onClick={() => {
+                            const targetLib = liabilities.find((l) => l.id === item.liabilityId);
+                            if (targetLib) setSelectedAmortizationLiability(targetLib);
+                          }}
+                          className="rounded-xl text-xs font-semibold"
+                          title="Open Amortization Schedule"
+                        >
+                          Schedule
+                        </Button>
                       ) : null}
                     </div>
                   </div>
@@ -2784,14 +2834,70 @@ export function PropertyDetailsClient({
                     const targetLib = payingLiability;
                     const amt = Number(paymentAmount);
                     const principalReduction = paymentSplit?.principalPortion ?? amt;
-                    const interestPortion = paymentSplit?.interestPortion;
+                    const interestPortion = paymentSplit?.interestPortion ?? 0;
                     const nextBalance = Math.max(
                       0,
                       Number((Number(targetLib.current_principal_balance || 0) - principalReduction).toFixed(2))
                     );
                     const nextStatus = nextBalance <= 0 ? 'paid_off' : targetLib.status;
+                    const paidDate = todayManilaStr;
+                    const nowIso = new Date().toISOString();
+                    const paymentMethod = paymentSavingsId ? 'bank_transfer' : 'cash';
+                    const optimisticPaymentTxs: OptimisticTxItem[] = [];
+                    const batchStamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-                    // Immediately update liability balance in UI & close dialog
+                    if (principalReduction > 0) {
+                      optimisticPaymentTxs.push({
+                        tx: {
+                          id: `optimistic-tx-lib-prin-${batchStamp}`,
+                          website_id: property.website_id,
+                          user_id: property.user_id,
+                          kind: 'transfer',
+                          amount: principalReduction,
+                          category_id: null,
+                          category: null,
+                          payment_method: paymentMethod,
+                          credit_card_id: null,
+                          credit_card: null,
+                          savings_id: paymentSavingsId || null,
+                          transfer_to_savings_id: null,
+                          property_id: property.id,
+                          occurred_on: paidDate,
+                          note:
+                            interestPortion > 0
+                              ? `Payment for ${targetLib.name} (Principal)`
+                              : `Payment for ${targetLib.name}`,
+                          created_at: nowIso,
+                        },
+                      });
+                    }
+                    if (interestPortion > 0) {
+                      optimisticPaymentTxs.push({
+                        tx: {
+                          id: `optimistic-tx-lib-int-${batchStamp}`,
+                          website_id: property.website_id,
+                          user_id: property.user_id,
+                          kind: 'expense',
+                          amount: interestPortion,
+                          category_id: null,
+                          category: null,
+                          payment_method: paymentMethod,
+                          credit_card_id: null,
+                          credit_card: null,
+                          savings_id: paymentSavingsId || null,
+                          transfer_to_savings_id: null,
+                          property_id: property.id,
+                          occurred_on: paidDate,
+                          note: `Payment for ${targetLib.name} (Interest)`,
+                          created_at: nowIso,
+                        },
+                      });
+                    }
+                    const optimisticPaymentTxIds = new Set(
+                      optimisticPaymentTxs.map((item) => item.tx.id)
+                    );
+
+                    // Immediately update liability balance & asset ledger in UI & close dialog
                     setOptimisticLiabilityPatches((prev) => ({
                       ...prev,
                       [targetLib.id]: {
@@ -2802,6 +2908,9 @@ export function PropertyDetailsClient({
                         committed: false,
                       },
                     }));
+                    if (optimisticPaymentTxs.length > 0) {
+                      setOptimisticAddedTxs((prev) => [...optimisticPaymentTxs, ...prev]);
+                    }
                     toast.success(`Payment of ${formatMoney(amt)} recorded!`);
                     setPayingLiability(null);
 
@@ -2811,8 +2920,8 @@ export function PropertyDetailsClient({
                           liabilityId: targetLib.id,
                           amount: amt,
                           principalAmount: principalReduction,
-                          interestAmount: interestPortion,
-                          paidOn: new Date().toISOString().split('T')[0],
+                          interestAmount: interestPortion > 0 ? interestPortion : undefined,
+                          paidOn: paidDate,
                           savingsAccountId: paymentSavingsId || null,
                           note: `Payment for ${targetLib.name}`,
                         });
@@ -2822,6 +2931,11 @@ export function PropertyDetailsClient({
                             delete next[targetLib.id];
                             return next;
                           });
+                          if (optimisticPaymentTxIds.size > 0) {
+                            setOptimisticAddedTxs((prev) =>
+                              prev.filter((item) => !optimisticPaymentTxIds.has(item.tx.id))
+                            );
+                          }
                           toast.error(res.error);
                         } else {
                           setOptimisticLiabilityPatches((prev) =>
@@ -2829,6 +2943,23 @@ export function PropertyDetailsClient({
                               ? { ...prev, [targetLib.id]: { ...prev[targetLib.id], committed: true } }
                               : prev
                           );
+                          const tempIdOrder = optimisticPaymentTxs.map((item) => item.tx.id);
+                          const savedIds = res.createdTransactionIds || [];
+                          if (tempIdOrder.length > 0 && savedIds.length > 0) {
+                            setOptimisticAddedTxs((prev) =>
+                              prev.map((entry) => {
+                                const idx = tempIdOrder.indexOf(entry.tx.id);
+                                if (idx !== -1 && savedIds[idx]) {
+                                  return { ...entry, resolvedServerId: savedIds[idx] };
+                                }
+                                return entry;
+                              })
+                            );
+                          } else if (optimisticPaymentTxIds.size > 0) {
+                            setOptimisticAddedTxs((prev) =>
+                              prev.filter((item) => !optimisticPaymentTxIds.has(item.tx.id))
+                            );
+                          }
                           router.refresh();
                         }
                       } catch (err: any) {
@@ -2837,6 +2968,11 @@ export function PropertyDetailsClient({
                           delete next[targetLib.id];
                           return next;
                         });
+                        if (optimisticPaymentTxIds.size > 0) {
+                          setOptimisticAddedTxs((prev) =>
+                            prev.filter((item) => !optimisticPaymentTxIds.has(item.tx.id))
+                          );
+                        }
                         toast.error(err?.message || 'Payment recording failed. Reverted.');
                       }
                     })();
@@ -2856,6 +2992,103 @@ export function PropertyDetailsClient({
         isOpen={!!selectedAmortizationLiability}
         onClose={() => setSelectedAmortizationLiability(null)}
         liability={selectedAmortizationLiability}
+        onInstallmentToggled={({
+          liabilityId,
+          installmentNumber,
+          isPaid,
+          paidInstallmentNumbers,
+          currentPrincipalBalance,
+          status,
+          dueDate,
+          principalAmount = 0,
+          interestAmount = 0,
+          createdTransactionIds = [],
+        }) => {
+          const targetLib = liabilities.find((l) => l.id === liabilityId);
+          setOptimisticLiabilityPatches((prev) => ({
+            ...prev,
+            [liabilityId]: {
+              patch: {
+                paid_installment_numbers: paidInstallmentNumbers,
+                current_principal_balance: currentPrincipalBalance,
+                status,
+              },
+              committed: true,
+            },
+          }));
+          if (!targetLib) return;
+
+          const tag = buildLiabilityInstallmentNoteTag(targetLib.name, installmentNumber);
+          if (isPaid && dueDate) {
+            const nowIso = new Date().toISOString();
+            const paymentMethod = targetLib.savings_id ? 'bank_transfer' : 'cash';
+            const added: OptimisticTxItem[] = [];
+            if (principalAmount > 0) {
+              added.push({
+                tx: {
+                  id: `optimistic-amort-prin-${liabilityId}-${installmentNumber}-${Date.now()}`,
+                  website_id: property.website_id,
+                  user_id: property.user_id,
+                  kind: 'transfer',
+                  amount: principalAmount,
+                  category_id: null,
+                  category: null,
+                  payment_method: paymentMethod,
+                  credit_card_id: null,
+                  credit_card: null,
+                  savings_id: null,
+                  transfer_to_savings_id: null,
+                  property_id: property.id,
+                  occurred_on: dueDate,
+                  note: interestAmount > 0 ? `${tag} (Principal)` : tag,
+                  created_at: nowIso,
+                },
+                resolvedServerId: createdTransactionIds[0],
+              });
+            }
+            if (interestAmount > 0) {
+              added.push({
+                tx: {
+                  id: `optimistic-amort-int-${liabilityId}-${installmentNumber}-${Date.now()}`,
+                  website_id: property.website_id,
+                  user_id: property.user_id,
+                  kind: 'expense',
+                  amount: interestAmount,
+                  category_id: null,
+                  category: null,
+                  payment_method: paymentMethod,
+                  credit_card_id: null,
+                  credit_card: null,
+                  savings_id: null,
+                  transfer_to_savings_id: null,
+                  property_id: property.id,
+                  occurred_on: dueDate,
+                  note: `${tag} (Interest)`,
+                  created_at: nowIso,
+                },
+                resolvedServerId:
+                  principalAmount > 0
+                    ? createdTransactionIds[1]
+                    : createdTransactionIds[0],
+              });
+            }
+            if (added.length > 0) {
+              setOptimisticAddedTxs((prev) => [...added, ...prev]);
+            }
+          } else if (!isPaid) {
+            const matchingRealIds = transactions
+              .filter((t) => (t.note || '').startsWith(tag))
+              .map((t) => t.id);
+            if (matchingRealIds.length > 0) {
+              setPendingDeletedTxIds((prev) =>
+                Array.from(new Set([...prev, ...matchingRealIds]))
+              );
+            }
+            setOptimisticAddedTxs((prev) =>
+              prev.filter((entry) => !(entry.tx.note || '').startsWith(tag))
+            );
+          }
+        }}
       />
 
       {/* Driver Upload Link Modal */}
