@@ -3,10 +3,12 @@ import {
   calculateMonthlyAmortizationPayment,
   calculateMonthlyAmortization,
   calculateLiabilityAmortization,
+  calculateImpliedInterestRate,
   calculateInstallmentSummary,
   calculateAmortizationSchedule,
   generateInstallmentSchedule,
   calculateNextAmortizationSplit,
+  recomputeLiabilityValues,
 } from './amortizationEngine';
 
 describe('amortizationEngine', () => {
@@ -167,6 +169,195 @@ describe('amortizationEngine', () => {
       expect(split.interestPortion).toBe(5000.0);
       expect(split.principalPortion).toBe(6102.05);
       expect(split.newBalance).toBe(993897.95);
+    });
+  });
+
+  describe('recomputeLiabilityValues on update/edit', () => {
+    it('recomputes monthly payment and remaining balance when rate or principal is edited', () => {
+      const updated = recomputeLiabilityValues({
+        originalPrincipal: 600000,
+        currentPrincipalBalance: 550000, // stale prefilled balance before recompute
+        interestRateType: 'monthly_addon',
+        interestRate: 1,
+        termMonths: 12,
+        monthlyPayment: 50000, // stale previous payment
+        isAmortizationOverridden: false,
+        paidInstallmentNumbers: [1, 2],
+        status: 'active',
+        previous: {
+          originalPrincipal: 600000,
+          currentPrincipalBalance: 550000,
+          interestRateType: 'monthly_addon',
+          interestRate: 0,
+          annualInterestRate: 0,
+          termMonths: 12,
+          monthlyPayment: 50000,
+          isAmortizationOverridden: false,
+          paidInstallmentNumbers: [1, 2],
+          status: 'active',
+        },
+      });
+
+      // (600,000 / 12) + (600,000 * 0.01) = 50,000 + 6,000 = 56,000
+      expect(updated.resolvedMonthlyPayment).toBe(56000);
+      // 2 of 12 paid -> remaining principal = 500,000
+      expect(updated.resolvedCurrentBalance).toBe(500000);
+      expect(updated.resolvedStatus).toBe('active');
+    });
+
+    it('recomputes monthly payment when current balance is edited on a loan with no distinct original principal', () => {
+      const updated = recomputeLiabilityValues({
+        originalPrincipal: 500000, // unchanged prefill
+        currentPrincipalBalance: 720000, // user edited current balance
+        interestRateType: 'annual',
+        interestRate: 6,
+        termMonths: 60,
+        monthlyPayment: 9666.4, // old payment for 500k
+        isAmortizationOverridden: false,
+        paidInstallmentNumbers: [],
+        status: 'active',
+        previous: {
+          originalPrincipal: 500000,
+          currentPrincipalBalance: 500000,
+          interestRateType: 'annual',
+          interestRate: 6,
+          annualInterestRate: 6,
+          termMonths: 60,
+          monthlyPayment: 9666.4,
+          isAmortizationOverridden: false,
+          paidInstallmentNumbers: [],
+          status: 'active',
+        },
+      });
+
+      expect(updated.resolvedOriginalPrincipal).toBe(720000);
+      expect(updated.resolvedCurrentBalance).toBe(720000);
+      expect(updated.resolvedMonthlyPayment).toBe(13919.62);
+    });
+
+    it('clamps paid terms and reopens paid_off status when term is extended', () => {
+      const updated = recomputeLiabilityValues({
+        originalPrincipal: 120000,
+        currentPrincipalBalance: 0,
+        interestRateType: 'monthly_addon',
+        interestRate: 0,
+        termMonths: 12,
+        monthlyPayment: 20000, // old 6-month payment
+        isAmortizationOverridden: false,
+        paidInstallmentNumbers: [1, 2, 3, 4, 5, 6],
+        status: 'paid_off',
+        previous: {
+          originalPrincipal: 120000,
+          currentPrincipalBalance: 0,
+          interestRateType: 'monthly_addon',
+          interestRate: 0,
+          termMonths: 6,
+          monthlyPayment: 20000,
+          isAmortizationOverridden: false,
+          paidInstallmentNumbers: [1, 2, 3, 4, 5, 6],
+          status: 'paid_off',
+        },
+      });
+
+      expect(updated.resolvedMonthlyPayment).toBe(10000);
+      expect(updated.resolvedCurrentBalance).toBe(60000);
+      expect(updated.resolvedStatus).toBe('active');
+    });
+
+    it('computes reducing-balance monthly interest rate identically to 12x annual rate', () => {
+      // 1% per month reducing balance == 12% per annum reducing balance
+      const monthlyPayment = calculateMonthlyAmortization({
+        principal: 1000000,
+        interestRate: 0.5,
+        termMonths: 120,
+        rateType: 'monthly',
+      });
+      const annualEquivalent = calculateMonthlyAmortization({
+        principal: 1000000,
+        interestRate: 6,
+        termMonths: 120,
+        rateType: 'annual',
+      });
+      expect(monthlyPayment).toBe(11102.05);
+      expect(monthlyPayment).toBe(annualEquivalent);
+
+      const summary = calculateAmortizationSchedule({
+        principal: 1000000,
+        annualInterestRate: 6,
+        interestRate: 0.5,
+        rateType: 'monthly',
+        termMonths: 120,
+        startDate: '2026-01-01',
+        monthlyDueDay: 15,
+      });
+      expect(summary.schedule[0].interestAmount).toBe(5000);
+      expect(summary.schedule[119].remainingBalance).toBe(0);
+
+      const recomputed = recomputeLiabilityValues({
+        originalPrincipal: 1000000,
+        currentPrincipalBalance: 1000000,
+        interestRateType: 'monthly',
+        interestRate: 0.5,
+        termMonths: 120,
+        monthlyPayment: 0,
+      });
+      expect(recomputed.resolvedMonthlyPayment).toBe(11102.05);
+      expect(recomputed.effectiveAnnualRate).toBe(6);
+    });
+  });
+
+  describe('calculateImpliedInterestRate (back-solve from monthly amortization)', () => {
+    it('solves Monthly Add-on rate from monthly payment accurately', () => {
+      // 60,000 over 12 months at 5,600/mo -> 1.0% monthly add-on
+      expect(
+        calculateImpliedInterestRate({
+          principal: 60000,
+          termMonths: 12,
+          monthlyPayment: 5600,
+          rateType: 'monthly_addon',
+        })
+      ).toBe(1);
+    });
+
+    it('solves reducing-balance Monthly Interest rate and Annual rate from monthly payment', () => {
+      // 1,000,000 over 120 months at 11,102.05/mo -> 0.5% monthly / 6% annual
+      expect(
+        calculateImpliedInterestRate({
+          principal: 1000000,
+          termMonths: 120,
+          monthlyPayment: 11102.05,
+          rateType: 'monthly',
+        })
+      ).toBe(0.5);
+
+      expect(
+        calculateImpliedInterestRate({
+          principal: 1000000,
+          termMonths: 120,
+          monthlyPayment: 11102.05,
+          rateType: 'annual',
+        })
+      ).toBe(6);
+    });
+
+    it('returns 0 when payment does not exceed zero-interest principal/term', () => {
+      expect(
+        calculateImpliedInterestRate({
+          principal: 120000,
+          termMonths: 12,
+          monthlyPayment: 10000,
+          rateType: 'annual',
+        })
+      ).toBe(0);
+
+      expect(
+        calculateImpliedInterestRate({
+          principal: 120000,
+          termMonths: 12,
+          monthlyPayment: 8000,
+          rateType: 'monthly_addon',
+        })
+      ).toBe(0);
     });
   });
 });

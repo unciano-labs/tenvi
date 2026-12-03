@@ -8,9 +8,10 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
   ResponsiveDialogDescription,
+  ResponsiveDialogBody,
+  ResponsiveDialogFooter,
 } from '@/components/ui/responsive-dialog';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Liability } from '@/types';
 import {
   calculateAmortizationSchedule,
@@ -20,13 +21,9 @@ import {
 import { toggleLiabilityInstallmentPaidAction } from '@/app/actions/liabilities';
 import { toast } from 'sonner';
 import {
-  Calendar,
-  DollarSign,
-  TrendingDown,
   CheckCircle2,
   AlertCircle,
   Clock,
-  Layers,
   Loader2,
 } from 'lucide-react';
 
@@ -113,7 +110,6 @@ export function AmortizationScheduleModal({
     if (!liability) return;
     setTogglingNum(installmentNumber);
 
-    // Compute optimistic new list of paid installment numbers
     const currentPaidSet = new Set(
       scheduleData?.schedule.filter((r) => r.isPaid).map((r) => r.installmentNumber) || []
     );
@@ -133,7 +129,6 @@ export function AmortizationScheduleModal({
       );
       if (res?.error) {
         toast.error(res.error);
-        // Rollback
         setLocalPaidNumbers(
           Array.isArray(liability.paid_installment_numbers)
             ? liability.paid_installment_numbers
@@ -174,183 +169,198 @@ export function AmortizationScheduleModal({
 
   if (!liability) return null;
 
+  const totalTerms = liability.term_months || scheduleData?.schedule.length || 0;
+
   return (
     <ResponsiveDialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <ResponsiveDialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-6 overflow-hidden">
-        <ResponsiveDialogHeader className="shrink-0 pb-2">
-          <ResponsiveDialogTitle className="flex items-center gap-2 text-lg">
-            <TrendingDown className="w-5 h-5 text-primary" />
-            Amortization Schedule: {liability.name}
+      <ResponsiveDialogContent className="md:max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden">
+        <ResponsiveDialogHeader className="pb-2">
+          <ResponsiveDialogTitle className="truncate">
+            {liability.name}
           </ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
             {liability.interest_rate_type === 'monthly_addon'
-              ? 'Fixed add-on rate payment schedule with steady monthly amortization. Click any status to toggle Paid/Unpaid.'
-              : 'Reducing-balance payment schedule. Click any status to toggle Paid/Unpaid and immediately sync balance.'}
+              ? 'Flat add-on schedule · Tap any status to mark paid or unpaid.'
+              : 'Reducing-balance schedule · Tap any status to mark paid or unpaid.'}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
 
-        {/* Financial Highlights */}
-        {scheduleData && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 my-3 shrink-0">
-            <div className="p-3 rounded-xl bg-muted/50 text-xs flex flex-col gap-1 min-w-0">
-              <span className="text-label text-muted-foreground flex items-center gap-1.5">
-                <DollarSign className="w-3 h-3 text-primary" />
-                Remaining balance
-              </span>
-              <span className="num text-sm sm:text-base font-bold text-foreground block break-words">
-                {formatMoney(scheduleData.remainingUnpaidBalance)}
-              </span>
-              <span className="text-2xs text-muted-foreground block font-medium">
-                {scheduleData.unpaidCount} terms remaining
-              </span>
+        <ResponsiveDialogBody className="space-y-4 overflow-x-hidden px-0 sm:px-0.5">
+          {/* Minimal 2x2 / 4-up Summary Strip */}
+          {scheduleData && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="rounded-2xl bg-muted/50 p-3 min-w-0">
+                <span className="text-2xs font-medium text-muted-foreground block">
+                  Remaining
+                </span>
+                <span className="num text-sm sm:text-base font-bold text-foreground block truncate mt-0.5">
+                  {formatMoney(scheduleData.remainingUnpaidBalance)}
+                </span>
+                <span className="num text-2xs text-muted-foreground block">
+                  {scheduleData.unpaidCount} left
+                </span>
+              </div>
+
+              <div className="rounded-2xl bg-muted/50 p-3 min-w-0">
+                <span className="text-2xs font-medium text-muted-foreground block">
+                  Paid
+                </span>
+                <span className="num text-sm sm:text-base font-bold text-foreground block truncate mt-0.5">
+                  {scheduleData.paidCount} / {totalTerms}
+                </span>
+                <span className="num text-2xs text-success font-medium block truncate">
+                  {formatMoney(scheduleData.paidPrincipal)} prin
+                </span>
+              </div>
+
+              <div className="rounded-2xl bg-muted/50 p-3 min-w-0">
+                <span className="text-2xs font-medium text-muted-foreground block">
+                  Monthly
+                </span>
+                <span className="num text-sm sm:text-base font-bold text-foreground block truncate mt-0.5">
+                  {formatMoney(scheduleData.monthlyPayment)}
+                </span>
+                <span className="num text-2xs text-muted-foreground block">
+                  Day {liability.due_day || 15}
+                </span>
+              </div>
+
+              <div className="rounded-2xl bg-muted/50 p-3 min-w-0">
+                <span className="text-2xs font-medium text-muted-foreground block">
+                  Total
+                </span>
+                <span className="num text-sm sm:text-base font-bold text-foreground block truncate mt-0.5">
+                  {formatMoney(scheduleData.totalPayment)}
+                </span>
+                <span className="num text-2xs text-warning-soft-foreground font-medium block truncate">
+                  {formatMoney(scheduleData.totalInterest)} int
+                </span>
+              </div>
             </div>
+          )}
 
-            <div className="p-3 rounded-xl bg-muted/50 text-xs flex flex-col gap-1 min-w-0">
-              <span className="text-label text-muted-foreground flex items-center gap-1.5">
-                <Layers className="w-3 h-3 text-primary" />
-                Terms paid
-              </span>
-              <span className="num text-sm sm:text-base font-bold text-foreground block break-words">
-                {scheduleData.paidCount} of {liability.term_months || scheduleData.schedule.length} paid
-              </span>
-              <span className="text-2xs text-success block font-semibold">
-                {formatMoney(scheduleData.paidPrincipal)} paid prin
-              </span>
+          {/* Installment Cards (Zero Horizontal Scroll) */}
+          {!scheduleData || scheduleData.schedule.length === 0 ? (
+            <div className="rounded-2xl bg-muted/40 py-10 px-4 text-center text-xs text-muted-foreground space-y-1.5">
+              <p className="font-semibold text-foreground">Term or principal information is incomplete</p>
+              <p className="max-w-xs mx-auto">
+                Add both a principal amount and term length (months) to view the amortization schedule.
+              </p>
             </div>
+          ) : (
+            <div className="space-y-2">
+              {scheduleData.schedule.map((row) => {
+                const isPast = row.dueDate < todayStr;
+                const isBusy = togglingNum === row.installmentNumber;
 
-            <div className="p-3 rounded-xl bg-muted/50 text-xs flex flex-col gap-1 min-w-0">
-              <span className="text-label text-muted-foreground flex items-center gap-1.5">
-                <Calendar className="w-3 h-3 text-warning-soft-foreground" />
-                Monthly payment
-              </span>
-              <span className="num text-sm sm:text-base font-bold text-foreground block break-words">
-                {formatMoney(scheduleData.monthlyPayment)}
-              </span>
-              <span className="text-2xs text-muted-foreground block font-medium">
-                Due day {liability.due_day || 15}
-              </span>
+                return (
+                  <div
+                    key={row.installmentNumber}
+                    className={`rounded-2xl p-3.5 transition-colors duration-(--motion-fast) min-w-0 ${
+                      row.isPaid
+                        ? 'bg-muted/35 opacity-85'
+                        : isPast
+                        ? 'bg-warning-soft/45'
+                        : 'bg-muted/55'
+                    }`}
+                  >
+                    {/* Card Top: Term # + Due Date + Status Toggle Pill */}
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="num inline-flex h-6 min-w-7 items-center justify-center rounded-lg bg-card px-1.5 text-2xs font-bold text-muted-foreground shrink-0">
+                          #{row.installmentNumber}
+                        </span>
+                        <span className="text-sm font-semibold text-foreground truncate">
+                          {formatDate(row.dueDate)}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleTogglePaid(row.installmentNumber, !row.isPaid)}
+                        className={`no-spring inline-flex min-h-9 sm:min-h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors duration-(--motion-fast) cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${
+                          isBusy
+                            ? 'bg-card text-muted-foreground'
+                            : row.isPaid
+                            ? 'bg-success-soft text-success hover:bg-success-soft/80'
+                            : isPast
+                            ? 'bg-warning-soft text-warning-soft-foreground hover:bg-warning-soft/80'
+                            : 'bg-card text-muted-foreground hover:text-foreground'
+                        }`}
+                        aria-label={`Mark installment #${row.installmentNumber} as ${row.isPaid ? 'unpaid' : 'paid'}`}
+                      >
+                        {isBusy ? (
+                          <>
+                            <Loader2 className="size-3.5 animate-spin" />
+                            <span>Saving</span>
+                          </>
+                        ) : row.isPaid ? (
+                          <>
+                            <CheckCircle2 className="size-3.5" />
+                            <span>Paid</span>
+                          </>
+                        ) : isPast ? (
+                          <>
+                            <AlertCircle className="size-3.5" />
+                            <span>Unpaid</span>
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="size-3.5" />
+                            <span>Upcoming</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Card Bottom: 2x2 mobile / 4-column sm+ numeric breakdown */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2">
+                      <div className="min-w-0">
+                        <span className="text-2xs text-muted-foreground block">Payment</span>
+                        <span className="num text-xs sm:text-sm font-bold text-foreground block truncate">
+                          {formatMoney(row.paymentAmount)}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0">
+                        <span className="text-2xs text-muted-foreground block">Principal</span>
+                        <span className="num text-xs sm:text-sm font-semibold text-success block truncate">
+                          {formatMoney(row.principalAmount)}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0">
+                        <span className="text-2xs text-muted-foreground block">Interest</span>
+                        <span className="num text-xs sm:text-sm font-semibold text-warning-soft-foreground block truncate">
+                          {formatMoney(row.interestAmount)}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0">
+                        <span className="text-2xs text-muted-foreground block">Remaining</span>
+                        <span className="num text-xs sm:text-sm font-semibold text-foreground block truncate">
+                          {formatMoney(row.remainingBalance)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+          )}
+        </ResponsiveDialogBody>
 
-            <div className="p-3 rounded-xl bg-muted/50 text-xs flex flex-col gap-1 min-w-0">
-              <span className="text-label text-muted-foreground flex items-center gap-1.5">
-                <TrendingDown className="w-3 h-3 text-success" />
-                Total repayment
-              </span>
-              <span className="num text-sm sm:text-base font-bold text-foreground block break-words">
-                {formatMoney(scheduleData.totalPayment)}
-              </span>
-              <span className="text-2xs text-warning-soft-foreground block font-medium">
-                {formatMoney(scheduleData.totalInterest)} int
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Schedule Table */}
-        {!scheduleData || scheduleData.schedule.length === 0 ? (
-          <div className="py-12 text-center text-xs text-muted-foreground space-y-2">
-            <p className="font-semibold text-foreground">Term or principal information is incomplete</p>
-            <p className="max-w-xs mx-auto">
-              Please ensure this liability has both an original principal amount and term length (in months) to generate the amortization schedule.
-            </p>
-          </div>
-        ) : (
-          <div className="flex-1 overflow-y-auto rounded-2xl min-h-0">
-            <table className="num w-full min-w-[36rem] text-left text-xs border-collapse">
-              <thead className="bg-muted sticky top-0 z-10">
-                <tr className="font-semibold text-muted-foreground text-2xs">
-                  <th className="py-2.5 px-3">#</th>
-                  <th className="py-2.5 px-3">Due date</th>
-                  <th className="py-2.5 px-3 text-center">Status</th>
-                  <th className="py-2.5 px-3 text-right">Payment</th>
-                  <th className="py-2.5 px-3 text-right">Principal</th>
-                  <th className="py-2.5 px-3 text-right">Interest</th>
-                  <th className="py-2.5 px-3 text-right">Remaining</th>
-                </tr>
-              </thead>
-              <tbody className="font-medium [&>tr:nth-child(even)]:bg-muted/30">
-                {scheduleData.schedule.map((row) => {
-                  const isPast = row.dueDate < todayStr;
-                  const isBusy = togglingNum === row.installmentNumber;
-
-                  return (
-                    <tr
-                      key={row.installmentNumber}
-                      className={`hover:bg-muted/40 transition-colors ${
-                        row.isPaid ? 'opacity-80 bg-muted/20' : ''
-                      }`}
-                    >
-                      <td className="py-2 px-3 text-muted-foreground font-semibold">
-                        {row.installmentNumber}
-                      </td>
-                      <td className="py-2 px-3 text-foreground whitespace-nowrap">
-                        {formatDate(row.dueDate)}
-                      </td>
-                      <td className="py-2 px-3 text-center whitespace-nowrap">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleTogglePaid(row.installmentNumber, !row.isPaid)}
-                          className="inline-flex items-center gap-1 rounded-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                          title="Click to toggle Paid / Unpaid"
-                        >
-                          {isBusy ? (
-                            <Badge variant="outline" className="text-3xs py-0.5 px-2 bg-muted">
-                              <Loader2 className="size-3 animate-spin mr-1" />
-                              Saving...
-                            </Badge>
-                          ) : row.isPaid ? (
-                            <Badge
-                              variant="outline"
-                              className="bg-success-soft text-success hover:bg-success-soft text-3xs font-bold py-0.5 px-2"
-                            >
-                              <CheckCircle2 className="size-3 mr-1" />
-                              Paid
-                            </Badge>
-                          ) : isPast ? (
-                            <Badge
-                              variant="outline"
-                              className="bg-warning-soft text-warning-soft-foreground hover:bg-warning-soft text-3xs font-bold py-0.5 px-2"
-                            >
-                              <AlertCircle className="size-3 mr-1" />
-                              Unpaid
-                            </Badge>
-                          ) : (
-                            <Badge
-                              variant="outline"
-                              className="bg-muted text-muted-foreground hover:bg-muted/80 text-3xs font-medium py-0.5 px-2"
-                            >
-                              <Clock className="size-3 mr-1" />
-                              Upcoming
-                            </Badge>
-                          )}
-                        </button>
-                      </td>
-                      <td className="py-2 px-3 text-right whitespace-nowrap font-bold text-foreground">
-                        {formatMoney(row.paymentAmount)}
-                      </td>
-                      <td className="py-2 px-3 text-right whitespace-nowrap text-success font-semibold">
-                        {formatMoney(row.principalAmount)}
-                      </td>
-                      <td className="py-2 px-3 text-right whitespace-nowrap text-warning-soft-foreground font-semibold">
-                        {formatMoney(row.interestAmount)}
-                      </td>
-                      <td className="py-2 px-3 text-right whitespace-nowrap text-foreground font-bold">
-                        {formatMoney(row.remainingBalance)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <div className="flex items-center justify-end pt-3 mt-2 shrink-0">
-          <Button variant="default" onClick={onClose} className="px-6">
-            Close schedule
+        <ResponsiveDialogFooter className="pt-3 mt-1">
+          <Button
+            type="button"
+            variant="default"
+            onClick={onClose}
+            className="w-full sm:w-auto min-h-12 sm:min-h-10 px-6"
+          >
+            Close
           </Button>
-        </div>
+        </ResponsiveDialogFooter>
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   );

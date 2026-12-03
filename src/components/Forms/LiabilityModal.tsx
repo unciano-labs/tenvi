@@ -39,7 +39,11 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MoneyInput } from '@/components/ui/money-input';
-import { calculateLiabilityAmortization, formatMoney } from '@/lib/finance/calculations';
+import {
+  calculateImpliedInterestRate,
+  recomputeLiabilityValues,
+  formatMoney,
+} from '@/lib/finance/calculations';
 import { useInstallmentForm } from '@/hooks/useInstallmentForm';
 import { cn } from '@/lib/utils';
 
@@ -90,6 +94,7 @@ export function LiabilityModal({
   const [propertyId, setPropertyId] = useState<string>('');
   const [status, setStatus] = useState<'active' | 'paid_off' | 'refinanced' | 'defaulted'>('active');
   const [notes, setNotes] = useState('');
+  const [rateCalculationSource, setRateCalculationSource] = useState<'manual' | 'from_payment'>('manual');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const {
@@ -137,10 +142,52 @@ export function LiabilityModal({
     hookRecalculateAmortization(principal, termVal, rateVal, currentRateType);
   };
 
-  // Switch between Annual Rate and Monthly Add-on Rate
+  // Back-solves interest rate from entered monthly amortization
+  const recalculateRateFromPayment = (
+    origPrincipalVal: string,
+    curBalanceVal: string,
+    termVal: string,
+    paymentVal: string,
+    currentRateType: InterestRateType
+  ) => {
+    const basisPrincipal =
+      Number(origPrincipalVal) > 0 ? Number(origPrincipalVal) : Number(curBalanceVal);
+    const n = Number(termVal) || 0;
+    const m = Number(paymentVal) || 0;
+    setPrincipal(basisPrincipal > 0 ? String(basisPrincipal) : '');
+
+    if (basisPrincipal > 0 && n > 0 && m > 0) {
+      const implied = calculateImpliedInterestRate({
+        principal: basisPrincipal,
+        termMonths: n,
+        monthlyPayment: m,
+        rateType: currentRateType,
+      });
+      setInterestRate(String(implied));
+      setRateCalculationSource('from_payment');
+    }
+  };
+
+  // Switch between Annual, Monthly Interest, and Monthly Add-on Rate
   const handleRateTypeChange = (newType: InterestRateType) => {
     setInterestRateType(newType);
-    recalculateAmortization(originalPrincipal, currentPrincipalBalance, termMonths, interestRate, newType);
+    if (rateCalculationSource === 'from_payment' && Number(monthlyPayment) > 0) {
+      recalculateRateFromPayment(
+        originalPrincipal,
+        currentPrincipalBalance,
+        termMonths,
+        monthlyPayment,
+        newType
+      );
+    } else {
+      recalculateAmortization(
+        originalPrincipal,
+        currentPrincipalBalance,
+        termMonths,
+        interestRate,
+        newType
+      );
+    }
   };
 
   // Handle switching account link type
@@ -185,6 +232,7 @@ export function LiabilityModal({
   // Track open state transition to prevent resetting on typing
   const prevOpenRef = useRef(false);
   const prevLiabilityIdRef = useRef<string | null | undefined>(undefined);
+  const originalPrincipalDirtyRef = useRef(false);
 
   useEffect(() => {
     const isNewOpen = isOpen && !prevOpenRef.current;
@@ -192,21 +240,33 @@ export function LiabilityModal({
 
     if (isOpen && (isNewOpen || liabilityChanged)) {
       if (liability) {
+        const origStr = liability.original_principal ? String(liability.original_principal) : '';
+        const balStr = liability.current_principal_balance
+          ? String(liability.current_principal_balance)
+          : '';
+        const hasDistinctOrig =
+          (Number(liability.original_principal || 0) > 0 &&
+            Math.abs(
+              Number(liability.original_principal || 0) -
+                Number(liability.current_principal_balance || 0)
+            ) >= 0.01) ||
+          (Array.isArray(liability.paid_installment_numbers) &&
+            liability.paid_installment_numbers.length > 0);
+        originalPrincipalDirtyRef.current = hasDistinctOrig;
+
         setName(liability.name);
         setLenderName(liability.lender_name);
         setLiabilityType(liability.liability_type);
-        setOriginalPrincipal(
-          liability.original_principal ? String(liability.original_principal) : ''
-        );
-        setCurrentPrincipalBalance(
-          liability.current_principal_balance ? String(liability.current_principal_balance) : ''
-        );
+        setOriginalPrincipal(origStr);
+        setCurrentPrincipalBalance(balStr);
+        setPrincipal(Number(origStr) > 0 ? origStr : balStr);
         const savedRateType = liability.interest_rate_type || 'annual';
         setInterestRateType(savedRateType);
         const savedRate = liability.interest_rate ?? liability.annual_interest_rate;
         setInterestRate(savedRate !== undefined && savedRate !== null ? String(savedRate) : '');
         setTermMonths(liability.term_months ? String(liability.term_months) : '');
         setMonthlyPayment(liability.monthly_payment ? String(liability.monthly_payment) : '');
+        setIsAmortizationOverridden(Boolean(liability.is_amortization_overridden));
         setDueDay(liability.due_day ? String(liability.due_day) : '');
         setStartDate(liability.start_date || '');
         setFirstPaymentDate(liability.first_payment_date || '');
@@ -219,16 +279,20 @@ export function LiabilityModal({
         setSavingsId(liability.savings_id || '');
         setStatus(liability.status || 'active');
         setNotes(liability.notes || '');
+        setRateCalculationSource('manual');
       } else {
+        originalPrincipalDirtyRef.current = false;
         setName('');
         setLenderName('');
         setLiabilityType('mortgage');
         setOriginalPrincipal('');
         setCurrentPrincipalBalance('');
+        setPrincipal('');
         setInterestRateType('annual');
         setInterestRate('');
         setTermMonths('');
         setMonthlyPayment('');
+        setIsAmortizationOverridden(false);
         setDueDay('');
         setStartDate('');
         setFirstPaymentDate('');
@@ -238,11 +302,12 @@ export function LiabilityModal({
         setSavingsId('');
         setStatus('active');
         setNotes('');
+        setRateCalculationSource('manual');
       }
       prevLiabilityIdRef.current = liability?.id;
     }
     prevOpenRef.current = isOpen;
-  }, [liability, defaultPropertyId, isOpen, setDueDay, setFirstPaymentDate, setInterestRate, setInterestRateType, setLinkedAccountType, setMonthlyPayment, setStartDate, setTermMonths]);
+  }, [liability, defaultPropertyId, isOpen, setDueDay, setFirstPaymentDate, setInterestRate, setInterestRateType, setIsAmortizationOverridden, setLinkedAccountType, setMonthlyPayment, setPrincipal, setStartDate, setTermMonths]);
 
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -264,29 +329,72 @@ export function LiabilityModal({
     setIsSubmitting(true);
 
     try {
+      const rawOrigPrincipal = originalPrincipal
+        ? Number(originalPrincipal)
+        : Number(currentPrincipalBalance);
+      const rawCurrentBal = Number(currentPrincipalBalance);
+      const parsedTerm = termMonths ? Number(termMonths) : null;
+      const parsedRate = interestRate ? Number(interestRate) : 0;
+      const parsedDueDay = dueDay ? Number(dueDay) : null;
+      const rawMonthlyPmt = monthlyPayment ? Number(monthlyPayment) : 0;
+
+      const recomputed = recomputeLiabilityValues({
+        originalPrincipal: rawOrigPrincipal,
+        currentPrincipalBalance: rawCurrentBal,
+        interestRateType: rateType,
+        interestRate: parsedRate,
+        annualInterestRate:
+          rateType === 'monthly_addon' || rateType === 'monthly'
+            ? parsedRate * 12
+            : parsedRate,
+        termMonths: parsedTerm,
+        monthlyPayment: rawMonthlyPmt,
+        isAmortizationOverridden,
+        dueDay: parsedDueDay,
+        startDate: startDate || null,
+        firstPaymentDate: firstPaymentDate || null,
+        paidInstallmentNumbers: isEditing ? liability.paid_installment_numbers ?? null : undefined,
+        status,
+        previous: isEditing
+          ? {
+              originalPrincipal: liability.original_principal,
+              currentPrincipalBalance: liability.current_principal_balance,
+              interestRateType: liability.interest_rate_type,
+              interestRate: liability.interest_rate,
+              annualInterestRate: liability.annual_interest_rate,
+              termMonths: liability.term_months,
+              monthlyPayment: liability.monthly_payment,
+              isAmortizationOverridden: liability.is_amortization_overridden,
+              dueDay: liability.due_day,
+              startDate: liability.start_date,
+              firstPaymentDate: liability.first_payment_date,
+              paidInstallmentNumbers: liability.paid_installment_numbers,
+              status: liability.status,
+            }
+          : null,
+      });
+
       const payload = {
         name: name.trim(),
         lenderName: lenderName.trim(),
         liabilityType,
-        originalPrincipal: originalPrincipal ? Number(originalPrincipal) : Number(currentPrincipalBalance),
-        currentPrincipalBalance: Number(currentPrincipalBalance),
-        interestRateType: rateType,
-        interestRate: interestRate ? Number(interestRate) : 0,
-        annualInterestRate:
-          rateType === 'monthly_addon'
-            ? Number(interestRate || 0) * 12
-            : Number(interestRate || 0),
-        termMonths: termMonths ? Number(termMonths) : null,
-        monthlyPayment: monthlyPayment ? Number(monthlyPayment) : 0,
+        originalPrincipal: recomputed.resolvedOriginalPrincipal,
+        currentPrincipalBalance: recomputed.resolvedCurrentBalance,
+        interestRateType: recomputed.rateType,
+        interestRate: recomputed.rateValue,
+        annualInterestRate: recomputed.effectiveAnnualRate,
+        termMonths: parsedTerm,
+        monthlyPayment: recomputed.resolvedMonthlyPayment,
         isAmortizationOverridden,
-        dueDay: dueDay ? Number(dueDay) : null,
+        dueDay: parsedDueDay,
         startDate: startDate || null,
         firstPaymentDate: firstPaymentDate || null,
         propertyId: propertyId ? propertyId : null,
         linkedAccountType: linkedAccountType || null,
         creditCardId: linkedAccountType === 'credit_card' && creditCardId ? creditCardId : null,
         savingsId: linkedAccountType === 'savings' && savingsId ? savingsId : null,
-        status,
+        status: recomputed.resolvedStatus,
+        ...(isEditing ? { paidInstallmentNumbers: recomputed.resolvedPaidNumbers } : {}),
         notes: notes.trim() || null,
       };
 
@@ -323,6 +431,7 @@ export function LiabilityModal({
             credit_card: matchedCard,
             savings: matchedSavings,
             status: payload.status,
+            paid_installment_numbers: payload.paidInstallmentNumbers,
             notes: payload.notes,
           },
         });
@@ -594,15 +703,24 @@ export function LiabilityModal({
                   value={currentPrincipalBalance}
                   onChange={(val) => {
                     setCurrentPrincipalBalance(val);
-                    if (!originalPrincipal) {
-                      recalculateAmortization(originalPrincipal, val, termMonths, interestRate, rateType);
+                    if (!originalPrincipal || !originalPrincipalDirtyRef.current) {
+                      if (originalPrincipal && !originalPrincipalDirtyRef.current) {
+                        setOriginalPrincipal(val);
+                      }
+                      if (rateCalculationSource === 'from_payment' && Number(monthlyPayment) > 0) {
+                        recalculateRateFromPayment(val, val, termMonths, monthlyPayment, rateType);
+                      } else {
+                        recalculateAmortization(val, val, termMonths, interestRate, rateType);
+                      }
                     }
                   }}
                   placeholder="0.00"
                   className="rounded-2xl"
                 />
                 <span className="text-[11px] text-muted-foreground mt-0.5 block">
-                  Amount remaining to fully pay off.
+                  {isEditing && Array.isArray(liability?.paid_installment_numbers) && liability.paid_installment_numbers.length > 0
+                    ? `${liability.paid_installment_numbers.length} paid terms — balance recomputes if loan terms change.`
+                    : 'Amount remaining to fully pay off.'}
                 </span>
               </div>
 
@@ -613,8 +731,13 @@ export function LiabilityModal({
                 <MoneyInput
                   value={originalPrincipal}
                   onChange={(val) => {
+                    originalPrincipalDirtyRef.current = Boolean(val);
                     setOriginalPrincipal(val);
-                    recalculateAmortization(val, currentPrincipalBalance, termMonths, interestRate, rateType);
+                    if (rateCalculationSource === 'from_payment' && Number(monthlyPayment) > 0) {
+                      recalculateRateFromPayment(val, currentPrincipalBalance, termMonths, monthlyPayment, rateType);
+                    } else {
+                      recalculateAmortization(val, currentPrincipalBalance, termMonths, interestRate, rateType);
+                    }
                   }}
                   placeholder="0.00"
                   className="rounded-2xl"
@@ -633,17 +756,21 @@ export function LiabilityModal({
                   <span>Interest Rate & Computation Mode</span>
                 </div>
                 <span className="text-2xs font-semibold text-muted-foreground">
-                  {rateType === 'monthly_addon' ? 'Flat Add-on' : 'Compounded Annual'}
+                  {rateType === 'monthly_addon'
+                    ? 'Flat Add-on'
+                    : rateType === 'monthly'
+                    ? 'Reducing Monthly'
+                    : 'Compounded Annual'}
                 </span>
               </div>
 
               {/* Rate Type Selector */}
-              <div className="grid grid-cols-2 gap-1 p-1 bg-muted/60 dark:bg-muted/40 rounded-xl">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 p-1 bg-muted/60 dark:bg-muted/40 rounded-xl">
                 <button
                   type="button"
                   onClick={() => handleRateTypeChange('annual')}
                   className={cn(
-                    'py-1.5 px-2 text-xs font-semibold rounded-lg transition-colors duration-(--motion-fast) text-center',
+                    'min-h-10 sm:min-h-9 py-1.5 px-2 text-xs font-semibold rounded-lg transition-colors duration-(--motion-fast) text-center cursor-pointer',
                     rateType === 'annual'
                       ? 'bg-background text-foreground shadow-card'
                       : 'text-muted-foreground hover:text-foreground'
@@ -653,9 +780,21 @@ export function LiabilityModal({
                 </button>
                 <button
                   type="button"
+                  onClick={() => handleRateTypeChange('monthly')}
+                  className={cn(
+                    'min-h-10 sm:min-h-9 py-1.5 px-2 text-xs font-semibold rounded-lg transition-colors duration-(--motion-fast) text-center cursor-pointer',
+                    rateType === 'monthly'
+                      ? 'bg-background text-primary shadow-card'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  Monthly Interest (% / mo)
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleRateTypeChange('monthly_addon')}
                   className={cn(
-                    'py-1.5 px-2 text-xs font-semibold rounded-lg transition-colors duration-(--motion-fast) text-center',
+                    'min-h-10 sm:min-h-9 py-1.5 px-2 text-xs font-semibold rounded-lg transition-colors duration-(--motion-fast) text-center cursor-pointer',
                     rateType === 'monthly_addon'
                       ? 'bg-background text-primary shadow-card'
                       : 'text-muted-foreground hover:text-foreground'
@@ -667,15 +806,23 @@ export function LiabilityModal({
 
               {/* Rate Input */}
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                <label className="text-xs font-semibold text-foreground flex items-center justify-between gap-2">
                   <span>
                     {rateType === 'monthly_addon'
                       ? 'Monthly Add-on Rate (%)'
+                      : rateType === 'monthly'
+                      ? 'Monthly Interest Rate (%)'
                       : 'Annual Interest Rate (%)'}
                   </span>
-                  <span className="text-[11px] text-muted-foreground font-normal">
-                    {rateType === 'monthly_addon' ? '% per month' : '% per annum'}
-                  </span>
+                  {rateCalculationSource === 'from_payment' ? (
+                    <span className="text-2xs text-success font-semibold flex items-center gap-1">
+                      <Sparkles className="w-2.5 h-2.5" /> Auto-computed from payment
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground font-normal">
+                      {rateType === 'annual' ? '% per annum' : '% per month'}
+                    </span>
+                  )}
                 </label>
                 <Input
                   type="number"
@@ -684,15 +831,18 @@ export function LiabilityModal({
                   value={interestRate}
                   onChange={(e) => {
                     const val = e.target.value;
+                    setRateCalculationSource('manual');
                     setInterestRate(val);
                     recalculateAmortization(originalPrincipal, currentPrincipalBalance, termMonths, val, rateType);
                   }}
-                  placeholder={rateType === 'monthly_addon' ? 'e.g. 0.55' : 'e.g. 6.5'}
+                  placeholder={rateType === 'annual' ? 'e.g. 6.5' : 'e.g. 0.55'}
                   className="rounded-2xl"
                 />
                 <span className="text-[11px] text-muted-foreground block">
                   {rateType === 'monthly_addon'
                     ? 'Formula: (Principal / Term) + (Principal * Monthly Rate). Common for credit cards & vehicle financing.'
+                    : rateType === 'monthly'
+                    ? 'Reducing-balance amortization using the monthly interest rate directly on remaining principal.'
                     : 'Standard reducing-balance monthly amortization formula (Annual Rate / 12). Common for housing mortgages.'}
                 </span>
               </div>
@@ -711,7 +861,11 @@ export function LiabilityModal({
                   onChange={(e) => {
                     const val = e.target.value;
                     setTermMonths(val);
-                    recalculateAmortization(originalPrincipal, currentPrincipalBalance, val, interestRate, rateType);
+                    if (rateCalculationSource === 'from_payment' && Number(monthlyPayment) > 0) {
+                      recalculateRateFromPayment(originalPrincipal, currentPrincipalBalance, val, monthlyPayment, rateType);
+                    } else {
+                      recalculateAmortization(originalPrincipal, currentPrincipalBalance, val, interestRate, rateType);
+                    }
                   }}
                   placeholder="e.g. 180 (15 yrs) or 60 (5 yrs)"
                   className="rounded-2xl"
@@ -741,15 +895,16 @@ export function LiabilityModal({
                   {isAmortizationOverridden ? (
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        setRateCalculationSource('manual');
                         recalculateAmortization(
                           originalPrincipal,
                           currentPrincipalBalance,
                           termMonths,
                           interestRate,
                           rateType
-                        )
-                      }
+                        );
+                      }}
                       className="text-2xs text-primary hover:underline flex items-center gap-1 font-semibold cursor-pointer"
                       title="Reset to calculated formula amount"
                     >
@@ -766,14 +921,23 @@ export function LiabilityModal({
                   onChange={(val) => {
                     setMonthlyPayment(val);
                     setIsAmortizationOverridden(true);
+                    recalculateRateFromPayment(
+                      originalPrincipal,
+                      currentPrincipalBalance,
+                      termMonths,
+                      val,
+                      rateType
+                    );
                   }}
                   placeholder="0.00"
                   className="rounded-2xl"
                 />
                 <span className="text-[11px] text-muted-foreground mt-0.5 block">
-                  {isAmortizationOverridden
+                  {rateCalculationSource === 'from_payment'
+                    ? 'Interest rate auto-computed from this payment. Edit rate or click Auto-compute to reverse.'
+                    : isAmortizationOverridden
                     ? 'Manually overridden amount. Click Auto-compute to recalculate.'
-                    : 'Auto-calculated amount. Fully editable to manually override.'}
+                    : 'Auto-calculated from rate, or type your monthly payment to compute the rate.'}
                 </span>
               </div>
 

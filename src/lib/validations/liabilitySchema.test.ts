@@ -186,4 +186,25 @@ describe('cardInstallmentSchema validation', () => {
       expect(res.data.isAmortizationOverridden).toBe(true);
     }
   });
+
+  it('validates liability with reducing-balance monthly interest rate type', () => {
+    const res = liabilitySchema.safeParse({
+      name: 'BDO Auto Loan',
+      lenderName: 'BDO',
+      liabilityType: 'auto_loan',
+      originalPrincipal: 800000,
+      currentPrincipalBalance: 800000,
+      interestRateType: 'monthly',
+      interestRate: 0.55,
+      termMonths: 60,
+      monthlyPayment: 15680.84,
+      status: 'active',
+    });
+
+    expect(res.success).toBe(true);
+    if (res.success) {
+      expect(res.data.interestRateType).toBe('monthly');
+      expect(res.data.interestRate).toBe(0.55);
+    }
+  });
 });

@@ -94,7 +94,7 @@ export function calculateMonthlyAmortization(params: {
   principal: number;
   interestRate: number;
   termMonths: number;
-  rateType?: 'annual' | 'monthly_addon';
+  rateType?: 'annual' | 'monthly' | 'monthly_addon';
   isAmortizationOverridden?: boolean;
   monthlyPayment?: number;
 }): number {
@@ -115,11 +115,85 @@ export function calculateMonthlyAmortization(params: {
     return Number(monthlyPayment.toFixed(2));
   }
 
+  if (rateType === 'monthly') {
+    if (rate === 0) return Number((p / n).toFixed(2));
+    const r = rate / 100;
+    const factor = Math.pow(1 + r, n);
+    const pmt = p * ((r * factor) / (factor - 1));
+    return Number(pmt.toFixed(2));
+  }
+
   return calculateMonthlyAmortizationPayment(p, rate, n);
 }
 
 // Backward-compatible alias for calculateMonthlyAmortization
 export const calculateLiabilityAmortization = calculateMonthlyAmortization;
+
+/**
+ * Solves for the implied interest rate (%) given Principal, Term (months),
+ * Monthly Amortization payment, and Computation Mode:
+ * - 'monthly_addon': flat add-on rate ((M - P/n) / P) * 100
+ * - 'monthly': reducing-balance monthly interest rate
+ * - 'annual': reducing-balance annual interest rate (monthly rate * 12)
+ */
+export function calculateImpliedInterestRate(params: {
+  principal: number;
+  termMonths: number;
+  monthlyPayment: number;
+  rateType?: 'annual' | 'monthly' | 'monthly_addon';
+}): number {
+  const p = Math.max(0, Number(params.principal || 0));
+  const n = Math.max(0, Math.round(Number(params.termMonths || 0)));
+  const m = Math.max(0, Number(params.monthlyPayment || 0));
+  const rateType = params.rateType || 'annual';
+
+  if (p <= 0 || n <= 0 || m <= 0) return 0;
+
+  const zeroInterestPayment = p / n;
+  if (m <= zeroInterestPayment + 1e-9) {
+    return 0;
+  }
+
+  if (rateType === 'monthly_addon') {
+    const monthlyRatePct = ((m - zeroInterestPayment) / p) * 100;
+    return Number(Math.max(0, monthlyRatePct).toFixed(4));
+  }
+
+  if (n === 1) {
+    const monthlyRate = (m - p) / p;
+    const pct = rateType === 'annual' ? monthlyRate * 12 * 100 : monthlyRate * 100;
+    return Number(Math.max(0, pct).toFixed(4));
+  }
+
+  const targetRatio = m / p;
+  let low = 0;
+  let high = Math.max(targetRatio, 0.0001);
+  while (high < 10) {
+    const factor = Math.pow(1 + high, n);
+    const ratio = !Number.isFinite(factor)
+      ? high
+      : (high * factor) / (factor - 1);
+    if (ratio >= targetRatio) break;
+    high *= 2;
+  }
+
+  for (let iter = 0; iter < 80; iter++) {
+    const mid = (low + high) / 2;
+    const factor = Math.pow(1 + mid, n);
+    const ratio = !Number.isFinite(factor)
+      ? mid
+      : (mid * factor) / (factor - 1);
+    if (ratio < targetRatio) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+
+  const monthlyRate = (low + high) / 2;
+  const ratePct = rateType === 'annual' ? monthlyRate * 12 * 100 : monthlyRate * 100;
+  return Number(Math.max(0, ratePct).toFixed(4));
+}
 
 /**
  * Derives aggregate summary, paid/unpaid term counts, and unpaid balance
@@ -174,7 +248,7 @@ export function calculateAmortizationSchedule(params: {
   termMonths: number;
   startDate?: string;
   monthlyDueDay?: number;
-  rateType?: 'annual' | 'monthly_addon';
+  rateType?: 'annual' | 'monthly' | 'monthly_addon';
   interestRate?: number;
   monthlyPayment?: number;
   isAmortizationOverridden?: boolean;
@@ -315,8 +389,13 @@ export function calculateAmortizationSchedule(params: {
         remainingPrincipal = Number((remainingPrincipal - principalAmount).toFixed(2));
       }
     } else {
-      // Annual Reducing-Balance Rate
-      const monthlyRate = annualRate > 0 ? annualRate / 100 / 12 : 0;
+      // Reducing-Balance Rate (Annual / 12 or direct Monthly Rate)
+      const monthlyRate =
+        rateType === 'monthly'
+          ? Math.max(0, interestRate) / 100
+          : annualRate > 0
+          ? annualRate / 100 / 12
+          : 0;
       interestAmount = monthlyRate > 0 ? Number((remainingPrincipal * monthlyRate).toFixed(2)) : 0;
 
       if (i === termMonths) {
@@ -504,5 +583,213 @@ export function calculateNextAmortizationSplit(params: {
     principalPortion,
     interestPortion,
     newBalance,
+  };
+}
+
+export interface RecomputeLiabilityInput {
+  originalPrincipal: number;
+  currentPrincipalBalance: number;
+  interestRateType?: 'annual' | 'monthly' | 'monthly_addon' | null;
+  interestRate?: number | null;
+  annualInterestRate?: number | null;
+  termMonths?: number | null;
+  monthlyPayment?: number | null;
+  isAmortizationOverridden?: boolean;
+  dueDay?: number | null;
+  startDate?: string | null;
+  firstPaymentDate?: string | null;
+  paidInstallmentNumbers?: number[] | null;
+  status?: 'active' | 'paid_off' | 'refinanced' | 'defaulted';
+  previous?: {
+    originalPrincipal?: number | null;
+    currentPrincipalBalance?: number | null;
+    interestRateType?: 'annual' | 'monthly' | 'monthly_addon' | null;
+    interestRate?: number | null;
+    annualInterestRate?: number | null;
+    termMonths?: number | null;
+    monthlyPayment?: number | null;
+    isAmortizationOverridden?: boolean | null;
+    dueDay?: number | null;
+    startDate?: string | null;
+    firstPaymentDate?: string | null;
+    paidInstallmentNumbers?: number[] | null;
+    status?: 'active' | 'paid_off' | 'refinanced' | 'defaulted' | null;
+  } | null;
+}
+
+export interface RecomputedLiabilityValues {
+  resolvedOriginalPrincipal: number;
+  resolvedCurrentBalance: number;
+  resolvedMonthlyPayment: number;
+  resolvedPaidNumbers: number[];
+  resolvedStatus: 'active' | 'paid_off' | 'refinanced' | 'defaulted';
+  rateType: 'annual' | 'monthly' | 'monthly_addon';
+  rateValue: number;
+  effectiveAnnualRate: number;
+}
+
+/**
+ * Recomputes monthly payment, remaining principal balance, paid installment list,
+ * and status whenever a liability / mortgage / asset debt is created or edited.
+ */
+export function recomputeLiabilityValues(
+  input: RecomputeLiabilityInput
+): RecomputedLiabilityValues {
+  const rateType: 'annual' | 'monthly' | 'monthly_addon' = input.interestRateType || 'annual';
+  const rateValue = Number(input.interestRate ?? input.annualInterestRate ?? 0);
+  const effectiveAnnualRate =
+    rateType === 'monthly_addon' || rateType === 'monthly' ? rateValue * 12 : rateValue;
+  const termMonths =
+    input.termMonths && Number(input.termMonths) > 0
+      ? Math.round(Number(input.termMonths))
+      : null;
+
+  const rawOrig = Math.max(0, Number(input.originalPrincipal || 0));
+  const rawBal = Math.max(0, Number(input.currentPrincipalBalance || 0));
+  const prev = input.previous ?? null;
+
+  let resolvedOriginalPrincipal = rawOrig > 0 ? rawOrig : rawBal;
+  if (prev) {
+    const prevOrig = Number(prev.originalPrincipal || 0);
+    const prevBal = Number(prev.currentPrincipalBalance || 0);
+    const prevPaidCount = Array.isArray(prev.paidInstallmentNumbers)
+      ? prev.paidInstallmentNumbers.length
+      : 0;
+    const origChanged = Math.abs(rawOrig - prevOrig) >= 0.01;
+    const balChanged = Math.abs(rawBal - prevBal) >= 0.01;
+
+    if (!origChanged && balChanged && Math.abs(prevOrig - prevBal) < 0.01 && prevPaidCount === 0) {
+      resolvedOriginalPrincipal = rawBal;
+    }
+  }
+
+  const isOverridden = Boolean(input.isAmortizationOverridden);
+  const rawMonthlyPayment = Math.max(0, Number(input.monthlyPayment || 0));
+
+  let resolvedMonthlyPayment = rawMonthlyPayment;
+  if (termMonths && termMonths > 0 && resolvedOriginalPrincipal > 0) {
+    if (!isOverridden || rawMonthlyPayment <= 0) {
+      resolvedMonthlyPayment = calculateMonthlyAmortization({
+        principal: resolvedOriginalPrincipal,
+        interestRate: rateValue,
+        termMonths,
+        rateType,
+      });
+    } else {
+      resolvedMonthlyPayment = Number(rawMonthlyPayment.toFixed(2));
+    }
+  } else {
+    resolvedMonthlyPayment = Number(rawMonthlyPayment.toFixed(2));
+  }
+
+  let resolvedPaidNumbers: number[] = [];
+  let resolvedCurrentBalance = rawBal;
+  let resolvedStatus: 'active' | 'paid_off' | 'refinanced' | 'defaulted' =
+    input.status || 'active';
+
+  if (termMonths && termMonths > 0 && resolvedOriginalPrincipal > 0) {
+    const rawPaidSource =
+      input.paidInstallmentNumbers !== undefined
+        ? input.paidInstallmentNumbers
+        : prev?.paidInstallmentNumbers ?? null;
+
+    const clampedPaid = Array.isArray(rawPaidSource)
+      ? Array.from(
+          new Set(
+            rawPaidSource.filter(
+              (n) => Number.isInteger(n) && n >= 1 && n <= termMonths
+            )
+          )
+        ).sort((a, b) => a - b)
+      : null;
+
+    const summary = calculateAmortizationSchedule({
+      principal: resolvedOriginalPrincipal,
+      annualInterestRate: effectiveAnnualRate,
+      termMonths,
+      startDate: input.startDate || undefined,
+      monthlyDueDay: input.dueDay || 15,
+      rateType,
+      interestRate: rateValue,
+      monthlyPayment: resolvedMonthlyPayment,
+      isAmortizationOverridden: isOverridden,
+      firstPaymentDate: input.firstPaymentDate || null,
+      paidInstallmentNumbers: clampedPaid,
+    });
+
+    resolvedPaidNumbers =
+      clampedPaid !== null
+        ? clampedPaid
+        : summary.schedule.filter((s) => s.isPaid).map((s) => s.installmentNumber);
+
+    if (!prev) {
+      if (
+        resolvedPaidNumbers.length > 0 &&
+        (Math.abs(rawBal - resolvedOriginalPrincipal) < 0.01 ||
+          input.paidInstallmentNumbers !== undefined)
+      ) {
+        resolvedCurrentBalance = summary.remainingUnpaidBalance;
+      }
+    } else {
+      const prevOrig = Number(prev.originalPrincipal || 0);
+      const prevBal = Number(prev.currentPrincipalBalance || 0);
+      const prevRateType = prev.interestRateType || 'annual';
+      const prevRateVal = Number(prev.interestRate ?? prev.annualInterestRate ?? 0);
+      const prevTerm = prev.termMonths ? Math.round(Number(prev.termMonths)) : null;
+      const prevPayment = Number(prev.monthlyPayment || 0);
+      const prevOverride = Boolean(prev.isAmortizationOverridden);
+
+      const balChanged = Math.abs(rawBal - prevBal) >= 0.01;
+      const termsChanged =
+        Math.abs(resolvedOriginalPrincipal - prevOrig) >= 0.01 ||
+        rateType !== prevRateType ||
+        Math.abs(rateValue - prevRateVal) >= 0.0001 ||
+        termMonths !== prevTerm ||
+        Math.abs(resolvedMonthlyPayment - prevPayment) >= 0.01 ||
+        isOverridden !== prevOverride ||
+        (input.dueDay ?? null) !== (prev.dueDay ?? null) ||
+        (input.startDate || null) !== (prev.startDate || null) ||
+        (input.firstPaymentDate || null) !== (prev.firstPaymentDate || null);
+
+      if (resolvedPaidNumbers.length > 0 && (!balChanged || termsChanged)) {
+        resolvedCurrentBalance = summary.remainingUnpaidBalance;
+      } else if (
+        resolvedPaidNumbers.length === 0 &&
+        !balChanged &&
+        Math.abs(resolvedOriginalPrincipal - prevOrig) >= 0.01 &&
+        Math.abs(prevBal - prevOrig) < 0.01
+      ) {
+        resolvedCurrentBalance = resolvedOriginalPrincipal;
+      }
+    }
+
+    if (resolvedStatus !== 'refinanced' && resolvedStatus !== 'defaulted') {
+      if (resolvedPaidNumbers.length >= termMonths || resolvedCurrentBalance === 0) {
+        resolvedStatus = 'paid_off';
+      } else if (resolvedStatus === 'paid_off' && resolvedCurrentBalance > 0) {
+        resolvedStatus = 'active';
+      }
+    }
+  } else if (prev) {
+    const prevOrig = Number(prev.originalPrincipal || 0);
+    const prevBal = Number(prev.currentPrincipalBalance || 0);
+    if (
+      Math.abs(rawBal - prevBal) < 0.01 &&
+      Math.abs(resolvedOriginalPrincipal - prevOrig) >= 0.01 &&
+      Math.abs(prevBal - prevOrig) < 0.01
+    ) {
+      resolvedCurrentBalance = resolvedOriginalPrincipal;
+    }
+  }
+
+  return {
+    resolvedOriginalPrincipal: Number(resolvedOriginalPrincipal.toFixed(2)),
+    resolvedCurrentBalance: Number(Math.max(0, resolvedCurrentBalance).toFixed(2)),
+    resolvedMonthlyPayment,
+    resolvedPaidNumbers,
+    resolvedStatus,
+    rateType,
+    rateValue,
+    effectiveAnnualRate,
   };
 }

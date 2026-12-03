@@ -6,6 +6,11 @@ import {
   getExtensionFromMime,
 } from './qrShare';
 import {
+  clampZoom,
+  clampNormalizedPan,
+  computeCropDrawRect,
+} from './qrCrop';
+import {
   generateQrShareTokenPair,
   hashQrShareToken,
   buildQrSharePathFromEncryptedToken,
@@ -91,5 +96,50 @@ describe('qrShareServer helpers', () => {
       '/api/savings/11111111-1111-1111-1111-111111111111/qr?v=2026-12-04T00%3A00%3A00Z'
     );
     expect(mapped.qr_share_path).toBe(`/qr/${pair.rawToken}`);
+  });
+});
+
+describe('qrCrop math helpers', () => {
+  it('centers portrait screenshot cleanly at 1x zoom and scales symmetrically on export', () => {
+    const previewRect = computeCropDrawRect({
+      naturalWidth: 1080,
+      naturalHeight: 2160,
+      targetSize: 280,
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+    });
+    expect(previewRect.dw).toBe(140);
+    expect(previewRect.dh).toBe(280);
+    expect(previewRect.dx).toBe(70);
+    expect(previewRect.dy).toBe(0);
+
+    const exportRect = computeCropDrawRect({
+      naturalWidth: 1080,
+      naturalHeight: 2160,
+      targetSize: 1024,
+      zoom: 2,
+      panX: 0.1,
+      panY: -0.25,
+    });
+    expect(exportRect.dw).toBe(1024);
+    expect(exportRect.dh).toBe(2048);
+    expect(exportRect.dx).toBeCloseTo(0.1 * 1024, 5);
+    expect(exportRect.dy).toBeCloseTo((1024 - 2048) / 2 - 0.25 * 1024, 5);
+  });
+
+  it('clamps zoom and normalized pan within safe bounds', () => {
+    expect(clampZoom(0.2)).toBe(1);
+    expect(clampZoom(9)).toBe(5);
+
+    const clamped = clampNormalizedPan({
+      naturalWidth: 1000,
+      naturalHeight: 1000,
+      zoom: 1,
+      panX: 5,
+      panY: -5,
+    });
+    expect(clamped.panX).toBeCloseTo(0.325, 5);
+    expect(clamped.panY).toBeCloseTo(-0.325, 5);
   });
 });

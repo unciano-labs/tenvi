@@ -12,6 +12,7 @@ import {
   buildLiabilityInstallmentNoteTag,
   buildPaidInstallmentTxPayloads,
   deriveMissingPaidInstallmentTransactions,
+  diffSyncedLiabilityInstallmentTransactions,
   type CalendarLedgerItem,
 } from './propertyCalendar';
 import type { Liability, PropertyCalendarEvent, Transaction } from '@/types';
@@ -453,6 +454,54 @@ describe('propertyCalendar pure helpers', () => {
         derived.some((t) => t.note === 'Solar Inverter Installment — Installment #1')
       ).toBe(true);
       expect(derived.some((t) => t.id.includes('lib-unlinked'))).toBe(false);
+    });
+
+    it('reconciles synced installment transactions when liability payment, date, or name is edited', () => {
+      const updatedPayloads = buildPaidInstallmentTxPayloads({
+        ...cardInstallmentLiability,
+        name: 'Solar Inverter Loan',
+        monthly_payment: 6000,
+        original_principal: 72000,
+        due_day: 20,
+      });
+
+      const existingTxs = [
+        {
+          id: 'tx-old-1',
+          amount: 5000,
+          occurred_on: '2026-10-15',
+          kind: 'transfer',
+          payment_method: 'cash',
+          note: 'Solar Inverter Installment — Installment #1',
+        },
+        {
+          id: 'tx-obsolete-2',
+          amount: 5000,
+          occurred_on: '2026-11-15',
+          kind: 'transfer',
+          payment_method: 'cash',
+          note: 'Solar Inverter Installment — Installment #2',
+        },
+      ];
+
+      const diff = diffSyncedLiabilityInstallmentTransactions({
+        liabilityName: 'Solar Inverter Loan',
+        previousLiabilityName: 'Solar Inverter Installment',
+        expectedPayloads: updatedPayloads,
+        existingTransactions: existingTxs,
+      });
+
+      expect(diff.toInsert).toHaveLength(0);
+      expect(diff.toUpdate).toHaveLength(1);
+      expect(diff.toUpdate[0]).toMatchObject({
+        id: 'tx-old-1',
+        payload: {
+          amount: 6000,
+          occurred_on: '2026-09-20',
+          note: 'Solar Inverter Loan — Installment #1',
+        },
+      });
+      expect(diff.toSoftDeleteIds).toEqual(['tx-obsolete-2']);
     });
   });
 });

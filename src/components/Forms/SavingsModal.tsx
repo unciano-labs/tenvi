@@ -6,7 +6,8 @@ import {
   uploadSavingsQrAction,
 } from '@/app/actions/savings';
 import { toast } from 'sonner';
-import { PiggyBank, Loader2, Building2, QrCode, Upload, X } from 'lucide-react';
+import { PiggyBank, Loader2, Building2, QrCode, Upload, X, Crop } from 'lucide-react';
+import { QrImageCropper } from '@/components/Forms/QrImageCropper';
 import { PH_SAVINGS_INSTITUTIONS } from '@/lib/constants';
 import { MAX_SAVINGS_QR_BYTES } from '@/lib/savings/qrShare';
 import {
@@ -53,6 +54,7 @@ export function SavingsModal({ isOpen, onClose }: SavingsModalProps) {
   const [pattern, setPattern] = useState<CardPatternId>('none');
   const [qrFile, setQrFile] = useState<File | null>(null);
   const [qrPreviewUrl, setQrPreviewUrl] = useState<string | null>(null);
+  const [isCroppingQr, setIsCroppingQr] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -78,6 +80,7 @@ export function SavingsModal({ isOpen, onClose }: SavingsModalProps) {
     }
     setQrFile(file);
     setQrPreviewUrl(URL.createObjectURL(file));
+    setIsCroppingQr(false);
   };
 
   const handleClearQrFile = () => {
@@ -86,6 +89,7 @@ export function SavingsModal({ isOpen, onClose }: SavingsModalProps) {
     }
     setQrFile(null);
     setQrPreviewUrl(null);
+    setIsCroppingQr(false);
   };
 
   // Determine institution object
@@ -365,18 +369,44 @@ export function SavingsModal({ isOpen, onClose }: SavingsModalProps) {
                   </span>
                 </div>
                 {qrPreviewUrl && (
-                  <button
-                    type="button"
-                    onClick={handleClearQrFile}
-                    className="no-spring inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    <X className="size-3" />
-                    <span>Clear</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!isCroppingQr && (
+                      <button
+                        type="button"
+                        onClick={() => setIsCroppingQr(true)}
+                        className="no-spring inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/15 cursor-pointer"
+                      >
+                        <Crop className="size-3" />
+                        <span>Crop</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleClearQrFile}
+                      className="no-spring inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      <X className="size-3" />
+                      <span>Clear</span>
+                    </button>
+                  </div>
                 )}
               </div>
 
-              {qrPreviewUrl ? (
+              {qrPreviewUrl && isCroppingQr ? (
+                <QrImageCropper
+                  imageUrl={qrPreviewUrl}
+                  fileName={qrFile?.name || 'qr-code.png'}
+                  confirmLabel="Apply crop"
+                  onConfirmCropped={(croppedFile) => {
+                    if (qrPreviewUrl) URL.revokeObjectURL(qrPreviewUrl);
+                    setQrFile(croppedFile);
+                    setQrPreviewUrl(URL.createObjectURL(croppedFile));
+                    setIsCroppingQr(false);
+                    toast.success('QR image cropped!');
+                  }}
+                  onCancel={() => setIsCroppingQr(false)}
+                />
+              ) : qrPreviewUrl ? (
                 <div className="flex items-center gap-3">
                   <div className="size-14 rounded-xl bg-white p-1 shadow-xs shrink-0 overflow-hidden">
                     <img
