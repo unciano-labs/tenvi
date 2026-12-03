@@ -227,7 +227,7 @@ export type LiabilityType =
 
 export type LiabilityStatus = 'active' | 'paid_off' | 'refinanced' | 'defaulted';
 
-export type InterestRateType = 'annual' | 'monthly_addon';
+export type InterestRateType = 'annual' | 'monthly' | 'monthly_addon';
 export type LinkedAccountType = 'credit_card' | 'savings';
 
 export interface Liability {

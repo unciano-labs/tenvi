@@ -902,3 +902,83 @@ export function deriveMissingPaidInstallmentTransactions(
 
   return derived;
 }
+
+export interface ExistingSyncedInstallmentTx {
+  id: string;
+  amount: number | string;
+  occurred_on: string;
+  kind: string;
+  payment_method: string;
+  note?: string | null;
+}
+
+export interface SyncedInstallmentDiff {
+  toInsert: LiabilityInstallmentTxPayload[];
+  toUpdate: Array<{ id: string; payload: LiabilityInstallmentTxPayload }>;
+  toSoftDeleteIds: string[];
+}
+
+/**
+ * Reconciles persisted asset-linked installment transactions against the latest
+ * recomputed schedule payloads when a liability is created or edited.
+ */
+export function diffSyncedLiabilityInstallmentTransactions(params: {
+  liabilityName: string;
+  previousLiabilityName?: string | null;
+  expectedPayloads: LiabilityInstallmentTxPayload[];
+  existingTransactions: ExistingSyncedInstallmentTx[];
+}): SyncedInstallmentDiff {
+  const { liabilityName, previousLiabilityName, expectedPayloads, existingTransactions } = params;
+  const currentPrefix = `${liabilityName} — Installment #`;
+  const previousPrefix =
+    previousLiabilityName && previousLiabilityName !== liabilityName
+      ? `${previousLiabilityName} — Installment #`
+      : null;
+
+  const matchingExisting = (existingTransactions || []).filter((tx) => {
+    const note = tx.note || '';
+    return note.startsWith(currentPrefix) || (previousPrefix ? note.startsWith(previousPrefix) : false);
+  });
+
+  const usedTxIds = new Set<string>();
+  const toInsert: LiabilityInstallmentTxPayload[] = [];
+  const toUpdate: Array<{ id: string; payload: LiabilityInstallmentTxPayload }> = [];
+
+  for (const payload of expectedPayloads) {
+    const oldTag = previousLiabilityName
+      ? buildLiabilityInstallmentNoteTag(previousLiabilityName, payload.installmentNumber)
+      : null;
+    const oldNote =
+      oldTag && payload.note.startsWith(buildLiabilityInstallmentNoteTag(liabilityName, payload.installmentNumber))
+        ? oldTag + payload.note.slice(buildLiabilityInstallmentNoteTag(liabilityName, payload.installmentNumber).length)
+        : null;
+
+    const match =
+      matchingExisting.find((tx) => !usedTxIds.has(tx.id) && (tx.note || '') === payload.note) ||
+      (oldNote
+        ? matchingExisting.find((tx) => !usedTxIds.has(tx.id) && (tx.note || '') === oldNote)
+        : undefined);
+
+    if (!match) {
+      toInsert.push(payload);
+      continue;
+    }
+
+    usedTxIds.add(match.id);
+    const sameAmount = Math.abs(Number(match.amount || 0) - payload.amount) < 0.005;
+    const sameDate = (match.occurred_on || '').slice(0, 10) === payload.occurred_on;
+    const sameKind = match.kind === payload.kind;
+    const sameMethod = match.payment_method === payload.payment_method;
+    const sameNote = (match.note || '') === payload.note;
+
+    if (!sameAmount || !sameDate || !sameKind || !sameMethod || !sameNote) {
+      toUpdate.push({ id: match.id, payload });
+    }
+  }
+
+  const toSoftDeleteIds = matchingExisting
+    .filter((tx) => !usedTxIds.has(tx.id))
+    .map((tx) => tx.id);
+
+  return { toInsert, toUpdate, toSoftDeleteIds };
+}

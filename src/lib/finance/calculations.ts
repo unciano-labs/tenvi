@@ -2096,13 +2096,17 @@ export {
   calculateMonthlyAmortizationPayment,
   calculateMonthlyAmortization,
   calculateLiabilityAmortization,
+  calculateImpliedInterestRate,
   calculateInstallmentSummary,
   calculateAmortizationSchedule,
   calculateNextAmortizationSplit,
+  recomputeLiabilityValues,
 } from './amortizationEngine';
 export type {
   AmortizationScheduleRow,
   AmortizationSummary,
+  RecomputeLiabilityInput,
+  RecomputedLiabilityValues,
 } from './amortizationEngine';
 
 

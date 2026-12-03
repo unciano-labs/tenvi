@@ -349,7 +349,8 @@ export function useInstallmentForm(options: UseInstallmentFormOptions = {}) {
       };
     }
 
-    const annualRate = interestRateType === 'monthly_addon' ? r * 12 : r;
+    const annualRate =
+      interestRateType === 'monthly_addon' || interestRateType === 'monthly' ? r * 12 : r;
 
     return calculateAmortizationSchedule({
       principal: p,

@@ -245,7 +245,7 @@ export const liabilitySchema = z.object({
   ]).default('mortgage'),
   originalPrincipal: z.coerce.number().min(0, 'Original principal cannot be negative').default(0),
   currentPrincipalBalance: z.coerce.number().min(0, 'Current principal balance cannot be negative'),
-  interestRateType: z.enum(['annual', 'monthly_addon']).default('annual'),
+  interestRateType: z.enum(['annual', 'monthly', 'monthly_addon']).default('annual'),
   interestRate: z.coerce.number().min(0, 'Interest rate cannot be negative').default(0),
   annualInterestRate: z.coerce.number().min(0, 'Interest rate cannot be negative').default(0).optional(),
   termMonths: z.coerce.number().int().positive().optional().nullable(),

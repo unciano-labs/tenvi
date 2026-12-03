@@ -1905,6 +1905,8 @@ export function PropertyDetailsClient({
                         <strong>
                           {lib.interest_rate_type === 'monthly_addon'
                             ? `${lib.interest_rate ?? (Number(lib.annual_interest_rate) / 12).toFixed(2)}% / mo (Add-on)`
+                            : lib.interest_rate_type === 'monthly'
+                            ? `${lib.interest_rate ?? (Number(lib.annual_interest_rate) / 12).toFixed(2)}% / mo`
                             : `${lib.interest_rate ?? lib.annual_interest_rate}% p.a.`}
                         </strong>
                       </span>

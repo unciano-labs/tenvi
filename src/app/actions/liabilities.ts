@@ -12,13 +12,14 @@ import {
 import { Liability, LiabilityInput, LiabilityPaymentInput } from '@/types';
 import { logAuditEntry } from '@/lib/audit/logger';
 import {
-  calculateAmortizationSchedule,
   applyInstallmentToggleToLiability,
+  recomputeLiabilityValues,
   syncPropertyLoanAmortization,
 } from '@/lib/finance/calculations';
 import {
   buildLiabilityInstallmentNoteTag,
   buildPaidInstallmentTxPayloads,
+  diffSyncedLiabilityInstallmentTransactions,
 } from '@/lib/finance/propertyCalendar';
 
 /**
@@ -93,7 +94,7 @@ async function syncLiabilityPaidInstallmentsToTransactions(
 
   const { data: existingPropTxs } = await supabase
     .from('bili_transactions')
-    .select('id, note')
+    .select('id, amount, occurred_on, kind, payment_method, note')
     .eq('website_id', WEBSITE_ID)
     .eq('user_id', userId)
     .eq('property_id', liability.property_id)
@@ -153,19 +154,44 @@ async function syncLiabilityPaidInstallmentsToTransactions(
     return createdIds;
   }
 
-  // Full schedule sync (create / update): insert any paid installments not yet recorded
+  // Full schedule sync (create / update): reconcile inserts, updates (amount/date/name), and deletions
   const payloads = buildPaidInstallmentTxPayloads(liability);
-  if (payloads.length === 0) return createdIds;
-
-  const missingPayloads = payloads.filter((p) => {
-    const tag = buildLiabilityInstallmentNoteTag(liability.name, p.installmentNumber);
-    return !existingList.some((t: { note?: string | null }) =>
-      (t.note || '').startsWith(tag)
-    );
+  const diff = diffSyncedLiabilityInstallmentTransactions({
+    liabilityName: liability.name,
+    previousLiabilityName: options?.previousName ?? null,
+    expectedPayloads: payloads,
+    existingTransactions: existingList,
   });
 
-  if (missingPayloads.length > 0) {
-    const rows = missingPayloads.map((p) => ({
+  if (diff.toSoftDeleteIds.length > 0) {
+    await supabase
+      .from('bili_transactions')
+      .update({ deleted_at: new Date().toISOString() })
+      .in('id', diff.toSoftDeleteIds)
+      .eq('website_id', WEBSITE_ID)
+      .eq('user_id', userId);
+  }
+
+  for (const upd of diff.toUpdate) {
+    const { error: updErr } = await supabase
+      .from('bili_transactions')
+      .update({
+        amount: upd.payload.amount,
+        kind: upd.payload.kind,
+        payment_method: upd.payload.payment_method,
+        occurred_on: upd.payload.occurred_on,
+        note: upd.payload.note,
+      })
+      .eq('id', upd.id)
+      .eq('website_id', WEBSITE_ID)
+      .eq('user_id', userId);
+    if (updErr) {
+      console.error('Error updating synced installment transaction:', updErr);
+    }
+  }
+
+  if (diff.toInsert.length > 0) {
+    const rows = diff.toInsert.map((p) => ({
       website_id: WEBSITE_ID,
       user_id: userId,
       property_id: p.property_id,
@@ -230,54 +256,27 @@ export async function createLiabilityAction(data: LiabilityInput) {
     paidInstallmentNumbers,
   } = parsed.data;
 
-  // Resolve interest rate and backward-compatible annual rate
-  const rateType = interestRateType || 'annual';
-  const rateValue = interestRate ?? annualInterestRate ?? 0;
-  const effectiveAnnualRate =
-    rateType === 'monthly_addon' ? rateValue * 12 : rateValue;
-
   const validLinkedType = linkedAccountType && (linkedAccountType === 'credit_card' || linkedAccountType === 'savings')
     ? linkedAccountType
     : null;
   const validCreditCardId = validLinkedType === 'credit_card' && creditCardId ? creditCardId : null;
   const validSavingsId = validLinkedType === 'savings' && savingsId ? savingsId : null;
 
-  // Auto-mark past due installments as paid and sync balance
-  let resolvedPaidNumbers: number[] = [];
-  let resolvedCurrentBalance = currentPrincipalBalance;
-  let resolvedStatus = status || 'active';
-
-  if (termMonths && termMonths > 0 && originalPrincipal > 0) {
-    const summary = calculateAmortizationSchedule({
-      principal: originalPrincipal,
-      annualInterestRate: effectiveAnnualRate,
-      termMonths,
-      startDate: startDate || undefined,
-      monthlyDueDay: dueDay || 15,
-      rateType,
-      interestRate: rateValue,
-      monthlyPayment: monthlyPayment || 0,
-      isAmortizationOverridden: Boolean(isAmortizationOverridden),
-      firstPaymentDate: firstPaymentDate || null,
-      paidInstallmentNumbers: paidInstallmentNumbers || null,
-    });
-
-    resolvedPaidNumbers =
-      paidInstallmentNumbers !== undefined && paidInstallmentNumbers !== null
-        ? paidInstallmentNumbers
-        : summary.schedule.filter((s) => s.isPaid).map((s) => s.installmentNumber);
-
-    if (
-      resolvedPaidNumbers.length > 0 &&
-      (currentPrincipalBalance === originalPrincipal || paidInstallmentNumbers !== undefined)
-    ) {
-      resolvedCurrentBalance = summary.remainingUnpaidBalance;
-    }
-
-    if (resolvedPaidNumbers.length >= termMonths) {
-      resolvedStatus = 'paid_off';
-    }
-  }
+  const recomputed = recomputeLiabilityValues({
+    originalPrincipal,
+    currentPrincipalBalance,
+    interestRateType,
+    interestRate,
+    annualInterestRate,
+    termMonths,
+    monthlyPayment,
+    isAmortizationOverridden: Boolean(isAmortizationOverridden),
+    dueDay,
+    startDate,
+    firstPaymentDate,
+    paidInstallmentNumbers,
+    status,
+  });
 
   const { data: newLiability, error } = await supabase
     .from('bili_liabilities')
@@ -287,13 +286,13 @@ export async function createLiabilityAction(data: LiabilityInput) {
       name,
       lender_name: lenderName,
       liability_type: liabilityType,
-      original_principal: originalPrincipal,
-      current_principal_balance: resolvedCurrentBalance,
-      annual_interest_rate: effectiveAnnualRate,
-      interest_rate_type: rateType,
-      interest_rate: rateValue,
+      original_principal: recomputed.resolvedOriginalPrincipal,
+      current_principal_balance: recomputed.resolvedCurrentBalance,
+      annual_interest_rate: recomputed.effectiveAnnualRate,
+      interest_rate_type: recomputed.rateType,
+      interest_rate: recomputed.rateValue,
       term_months: termMonths || null,
-      monthly_payment: monthlyPayment || 0,
+      monthly_payment: recomputed.resolvedMonthlyPayment,
       is_amortization_overridden: Boolean(isAmortizationOverridden),
       due_day: dueDay || null,
       start_date: startDate || null,
@@ -302,8 +301,8 @@ export async function createLiabilityAction(data: LiabilityInput) {
       linked_account_type: validLinkedType,
       credit_card_id: validCreditCardId,
       savings_id: validSavingsId,
-      status: resolvedStatus,
-      paid_installment_numbers: resolvedPaidNumbers,
+      status: recomputed.resolvedStatus,
+      paid_installment_numbers: recomputed.resolvedPaidNumbers,
       notes: notes || null,
     })
     .select('*')
@@ -314,7 +313,7 @@ export async function createLiabilityAction(data: LiabilityInput) {
     return { error: 'Failed to create liability record. Please try again.' };
   }
 
-  if (propertyId && resolvedPaidNumbers.length > 0) {
+  if (propertyId && recomputed.resolvedPaidNumbers.length > 0) {
     await syncLiabilityPaidInstallmentsToTransactions(
       supabase,
       user.id,
@@ -374,12 +373,8 @@ export async function updateLiabilityAction(data: any) {
     savingsId,
     status,
     notes,
+    paidInstallmentNumbers,
   } = parsed.data;
-
-  const rateType = interestRateType || 'annual';
-  const rateValue = interestRate ?? annualInterestRate ?? 0;
-  const effectiveAnnualRate =
-    rateType === 'monthly_addon' ? rateValue * 12 : rateValue;
 
   const validLinkedType = linkedAccountType && (linkedAccountType === 'credit_card' || linkedAccountType === 'savings')
     ? linkedAccountType
@@ -387,14 +382,47 @@ export async function updateLiabilityAction(data: any) {
   const validCreditCardId = validLinkedType === 'credit_card' && creditCardId ? creditCardId : null;
   const validSavingsId = validLinkedType === 'savings' && savingsId ? savingsId : null;
 
-  // Fetch previous liability to know if a credit card or property was previously linked
+  // Fetch previous liability to know prior terms, paid installments, and linked accounts
   const { data: previousLiability } = await supabase
     .from('bili_liabilities')
-    .select('credit_card_id, property_id, name')
+    .select('*')
     .eq('id', liabilityId)
     .eq('website_id', WEBSITE_ID)
     .eq('user_id', user.id)
     .maybeSingle();
+
+  const recomputed = recomputeLiabilityValues({
+    originalPrincipal,
+    currentPrincipalBalance,
+    interestRateType,
+    interestRate,
+    annualInterestRate,
+    termMonths,
+    monthlyPayment,
+    isAmortizationOverridden: Boolean(isAmortizationOverridden),
+    dueDay,
+    startDate,
+    firstPaymentDate,
+    paidInstallmentNumbers,
+    status,
+    previous: previousLiability
+      ? {
+          originalPrincipal: previousLiability.original_principal,
+          currentPrincipalBalance: previousLiability.current_principal_balance,
+          interestRateType: previousLiability.interest_rate_type,
+          interestRate: previousLiability.interest_rate,
+          annualInterestRate: previousLiability.annual_interest_rate,
+          termMonths: previousLiability.term_months,
+          monthlyPayment: previousLiability.monthly_payment,
+          isAmortizationOverridden: previousLiability.is_amortization_overridden,
+          dueDay: previousLiability.due_day,
+          startDate: previousLiability.start_date,
+          firstPaymentDate: previousLiability.first_payment_date,
+          paidInstallmentNumbers: previousLiability.paid_installment_numbers,
+          status: previousLiability.status,
+        }
+      : null,
+  });
 
   const { data: updatedLiability, error } = await supabase
     .from('bili_liabilities')
@@ -402,13 +430,13 @@ export async function updateLiabilityAction(data: any) {
       name,
       lender_name: lenderName,
       liability_type: liabilityType,
-      original_principal: originalPrincipal,
-      current_principal_balance: currentPrincipalBalance,
-      annual_interest_rate: effectiveAnnualRate,
-      interest_rate_type: rateType,
-      interest_rate: rateValue,
+      original_principal: recomputed.resolvedOriginalPrincipal,
+      current_principal_balance: recomputed.resolvedCurrentBalance,
+      annual_interest_rate: recomputed.effectiveAnnualRate,
+      interest_rate_type: recomputed.rateType,
+      interest_rate: recomputed.rateValue,
       term_months: termMonths || null,
-      monthly_payment: monthlyPayment || 0,
+      monthly_payment: recomputed.resolvedMonthlyPayment,
       is_amortization_overridden: Boolean(isAmortizationOverridden),
       due_day: dueDay || null,
       start_date: startDate || null,
@@ -417,7 +445,8 @@ export async function updateLiabilityAction(data: any) {
       linked_account_type: validLinkedType,
       credit_card_id: validCreditCardId,
       savings_id: validSavingsId,
-      status: status || 'active',
+      status: recomputed.resolvedStatus,
+      paid_installment_numbers: recomputed.resolvedPaidNumbers,
       notes: notes || null,
       updated_at: new Date().toISOString(),
     })
@@ -466,7 +495,12 @@ export async function updateLiabilityAction(data: any) {
   if (validSavingsId) {
     revalidatePath('/dashboard/savings');
   }
-  return { success: true };
+  return {
+    success: true,
+    monthlyPayment: recomputed.resolvedMonthlyPayment,
+    currentPrincipalBalance: recomputed.resolvedCurrentBalance,
+    status: recomputed.resolvedStatus,
+  };
 }
 
 export async function deleteLiabilityAction(id: string) {

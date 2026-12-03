@@ -16,7 +16,9 @@ import {
   ShieldCheck,
   Maximize2,
   Minimize2,
+  Crop,
 } from 'lucide-react';
+import { QrImageCropper } from '@/components/Forms/QrImageCropper';
 import { SavingsAccount } from '@/types';
 import {
   uploadSavingsQrAction,
@@ -66,6 +68,24 @@ export function SavingsQrModal({
   const [localSharePath, setLocalSharePath] = useState<string | null>(null);
   const [localShareEnabled, setLocalShareEnabled] = useState<boolean>(true);
   const [localMime, setLocalMime] = useState<string | null>(null);
+  const [pendingCropUrl, setPendingCropUrl] = useState<string | null>(null);
+  const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pendingCropUrl && pendingCropUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(pendingCropUrl);
+      }
+    };
+  }, [pendingCropUrl]);
+
+  const clearPendingCrop = () => {
+    if (pendingCropUrl && pendingCropUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(pendingCropUrl);
+    }
+    setPendingCropUrl(null);
+    setPendingCropFile(null);
+  };
 
   useEffect(() => {
     if (isOpen && account) {
@@ -75,7 +95,9 @@ export function SavingsQrModal({
       setLocalMime(account.qr_code_mime || null);
       setCopied(false);
       setIsExpandedView(false);
+      clearPendingCrop();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, account]);
 
   const resolvedShareUrl = useMemo(() => {
@@ -86,18 +108,8 @@ export function SavingsQrModal({
     return localSharePath;
   }, [localSharePath]);
 
-  const handleFileSelected = async (file: File | null | undefined) => {
-    if (!account || !file) return;
-
-    if (file.size > MAX_SAVINGS_QR_BYTES) {
-      toast.error('QR code image must be 8 MB or smaller.');
-      return;
-    }
-
-    if (file.type && file.type.toLowerCase().includes('svg')) {
-      toast.error('SVG files are not supported. Please upload a PNG, JPG, WebP, or HEIC image.');
-      return;
-    }
+  const uploadQrFile = async (file: File) => {
+    if (!account) return;
 
     setIsUploading(true);
     const formData = new FormData();
@@ -124,8 +136,29 @@ export function SavingsQrModal({
     setLocalSharePath(res.qrSharePath ?? null);
     setLocalShareEnabled(res.qrShareEnabled ?? true);
     setLocalMime(res.qrCodeMime ?? null);
+    clearPendingCrop();
     onAccountQrUpdated(account.id, patch);
     toast.success('QR code saved and ready to scan!');
+  };
+
+  const handleFileSelected = (file: File | null | undefined) => {
+    if (!account || !file) return;
+
+    if (file.size > MAX_SAVINGS_QR_BYTES) {
+      toast.error('QR code image must be 8 MB or smaller.');
+      return;
+    }
+
+    if (file.type && file.type.toLowerCase().includes('svg')) {
+      toast.error('SVG files are not supported. Please upload a PNG, JPG, WebP, or HEIC image.');
+      return;
+    }
+
+    if (pendingCropUrl && pendingCropUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(pendingCropUrl);
+    }
+    setPendingCropFile(file);
+    setPendingCropUrl(URL.createObjectURL(file));
   };
 
   const handleCopyLink = async () => {
@@ -351,7 +384,17 @@ export function SavingsQrModal({
         </ResponsiveDialogHeader>
 
         <ResponsiveDialogBody className="space-y-5">
-          {account && localQrUrl ? (
+          {account && pendingCropUrl ? (
+            <QrImageCropper
+              imageUrl={pendingCropUrl}
+              fileName={pendingCropFile?.name || `${account.institution_name}-${account.name}.png`}
+              isBusy={isUploading}
+              confirmLabel={pendingCropFile ? 'Crop & upload' : 'Save cropped QR'}
+              onConfirmCropped={uploadQrFile}
+              onUseOriginal={pendingCropFile ? () => uploadQrFile(pendingCropFile) : undefined}
+              onCancel={clearPendingCrop}
+            />
+          ) : account && localQrUrl ? (
             <>
               {/* High-contrast Scannable QR Frame (always crisp white quiet zone) */}
               <div className="rounded-3xl bg-muted/50 p-4 sm:p-5 flex flex-col items-center gap-3">
@@ -516,34 +559,51 @@ export function SavingsQrModal({
                 )}
               </div>
 
-              {/* Replace / Remove QR Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="relative inline-flex">
+              {/* Crop / Replace / Remove QR Footer */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     variant="soft"
                     size="sm"
                     disabled={isUploading || isRemoving}
-                    className="min-h-11 sm:min-h-10 gap-2 pointer-events-none"
-                  >
-                    {isUploading ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <Upload className="size-4" />
-                    )}
-                    <span>{isUploading ? 'Uploading...' : 'Replace QR image'}</span>
-                  </Button>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/heic"
-                    aria-label="Replace QR code image"
-                    disabled={isUploading || isRemoving}
-                    onClick={(e) => {
-                      e.currentTarget.value = '';
+                    onClick={() => {
+                      setPendingCropFile(null);
+                      setPendingCropUrl(localQrUrl);
                     }}
-                    onChange={(e) => handleFileSelected(e.target.files?.[0])}
-                    className="absolute inset-0 size-full opacity-0 cursor-pointer touch-manipulation"
-                  />
+                    className="min-h-11 sm:min-h-10 gap-1.5"
+                  >
+                    <Crop className="size-4" />
+                    <span>Crop QR</span>
+                  </Button>
+
+                  <div className="relative inline-flex">
+                    <Button
+                      type="button"
+                      variant="soft"
+                      size="sm"
+                      disabled={isUploading || isRemoving}
+                      className="min-h-11 sm:min-h-10 gap-2 pointer-events-none"
+                    >
+                      {isUploading ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <Upload className="size-4" />
+                      )}
+                      <span>{isUploading ? 'Uploading...' : 'Replace'}</span>
+                    </Button>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/heic"
+                      aria-label="Replace QR code image"
+                      disabled={isUploading || isRemoving}
+                      onClick={(e) => {
+                        e.currentTarget.value = '';
+                      }}
+                      onChange={(e) => handleFileSelected(e.target.files?.[0])}
+                      className="absolute inset-0 size-full opacity-0 cursor-pointer touch-manipulation"
+                    />
+                  </div>
                 </div>
 
                 <Button

@@ -272,8 +272,12 @@ export function applyInstallmentToggleToLiability(
 
   const principal = Number(liability.original_principal || liability.current_principal_balance || 0);
   const annualRate = Number(liability.annual_interest_rate || 0);
-  const rateType: 'annual' | 'monthly_addon' =
-    liability.interest_rate_type === 'monthly_addon' ? 'monthly_addon' : 'annual';
+  const rateType: 'annual' | 'monthly' | 'monthly_addon' =
+    liability.interest_rate_type === 'monthly_addon'
+      ? 'monthly_addon'
+      : liability.interest_rate_type === 'monthly'
+      ? 'monthly'
+      : 'annual';
   const interestRate = Number(liability.interest_rate ?? liability.annual_interest_rate ?? 0);
   const termMonths = Number(liability.term_months || 0);
 
