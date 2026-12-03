@@ -173,6 +173,12 @@ export const savingsBalanceUpdateSchema = z.object({
   type: z.enum(['deposit', 'withdraw', 'set']),
 });
 
+export const savingsQrShareSettingsSchema = z.object({
+  accountId: z.string().uuid('Invalid savings account ID'),
+  shareEnabled: z.boolean().optional(),
+  regenerateToken: z.boolean().optional(),
+});
+
 export const notificationSettingsSchema = z.object({
   notifyEmail: z.boolean().default(true),
   emailAddress: z.string().email('Please enter a valid email address').optional().nullable().or(z.literal('')),

@@ -1,10 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
-import { createSavingsAccountAction } from '@/app/actions/savings';
+import React, { useState, useEffect } from 'react';
+import {
+  createSavingsAccountAction,
+  uploadSavingsQrAction,
+} from '@/app/actions/savings';
 import { toast } from 'sonner';
-import { PiggyBank, Loader2, Sparkles, Building2, Check } from 'lucide-react';
+import { PiggyBank, Loader2, Building2, QrCode, Upload, X } from 'lucide-react';
 import { PH_SAVINGS_INSTITUTIONS } from '@/lib/constants';
+import { MAX_SAVINGS_QR_BYTES } from '@/lib/savings/qrShare';
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -47,7 +51,42 @@ export function SavingsModal({ isOpen, onClose }: SavingsModalProps) {
   const [interestRate, setInterestRate] = useState('');
   const [colorTheme, setColorTheme] = useState('emerald');
   const [pattern, setPattern] = useState<CardPatternId>('none');
+  const [qrFile, setQrFile] = useState<File | null>(null);
+  const [qrPreviewUrl, setQrPreviewUrl] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (qrPreviewUrl) {
+        URL.revokeObjectURL(qrPreviewUrl);
+      }
+    };
+  }, [qrPreviewUrl]);
+
+  const handleSelectQrFile = (file: File | null | undefined) => {
+    if (!file) return;
+    if (file.size > MAX_SAVINGS_QR_BYTES) {
+      toast.error('QR code image must be 8 MB or smaller.');
+      return;
+    }
+    if (file.type && file.type.toLowerCase().includes('svg')) {
+      toast.error('SVG files are not allowed. Please upload PNG, JPG, WebP, or HEIC.');
+      return;
+    }
+    if (qrPreviewUrl) {
+      URL.revokeObjectURL(qrPreviewUrl);
+    }
+    setQrFile(file);
+    setQrPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleClearQrFile = () => {
+    if (qrPreviewUrl) {
+      URL.revokeObjectURL(qrPreviewUrl);
+    }
+    setQrFile(null);
+    setQrPreviewUrl(null);
+  };
 
   // Determine institution object
   const matchedInst = PH_SAVINGS_INSTITUTIONS.find(
@@ -84,19 +123,33 @@ export function SavingsModal({ isOpen, onClose }: SavingsModalProps) {
       colorTheme: packed,
     });
 
-    setIsSubmitting(false);
+    if (res?.error || !res?.id) {
+      setIsSubmitting(false);
+      toast.error(res?.error || 'Failed to add savings account.');
+      return;
+    }
 
-    if (res?.error) {
-      toast.error(res.error);
+    if (qrFile) {
+      const formData = new FormData();
+      formData.append('file', qrFile);
+      const qrRes = await uploadSavingsQrAction(res.id, formData);
+      if (qrRes?.error) {
+        toast.warning(`Account added, but QR upload failed: ${qrRes.error}`);
+      } else {
+        toast.success('Savings account and QR code added!');
+      }
     } else {
       toast.success('Savings account / cash wallet added!');
-      setName('');
-      setCurrentBalance('');
-      setTargetAmount('');
-      setInterestRate('');
-      setAccountNumberLast4('');
-      onClose();
     }
+
+    setIsSubmitting(false);
+    setName('');
+    setCurrentBalance('');
+    setTargetAmount('');
+    setInterestRate('');
+    setAccountNumberLast4('');
+    handleClearQrFile();
+    onClose();
   };
 
   const { theme } = parseCardStyle(colorTheme, name);
@@ -148,10 +201,20 @@ export function SavingsModal({ isOpen, onClose }: SavingsModalProps) {
             </div>
 
             <div className="relative z-10 flex items-center justify-between gap-3 my-auto py-1">
-              <div className="flex shrink-0 items-center gap-2">
-                <EmvChip />
-                <ContactlessWave />
-              </div>
+              {qrPreviewUrl ? (
+                <div className="size-14 shrink-0 rounded-xl bg-white p-1 shadow-card overflow-hidden">
+                  <img
+                    src={qrPreviewUrl}
+                    alt="QR code preview"
+                    className="size-full object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="flex shrink-0 items-center gap-2">
+                  <EmvChip />
+                  <ContactlessWave />
+                </div>
+              )}
 
               <div className="min-w-0 text-right">
                 <span className="text-xs font-medium text-white/75 block tracking-wider uppercase">
@@ -290,6 +353,68 @@ export function SavingsModal({ isOpen, onClose }: SavingsModalProps) {
                   className="min-h-12 h-12 text-sm font-mono tracking-wider text-center"
                 />
               </div>
+            </div>
+
+            {/* Optional QR Code Image Upload */}
+            <div className="rounded-2xl bg-muted/50 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <QrCode className="size-4 text-primary shrink-0" />
+                  <span className="text-sm font-medium text-foreground truncate">
+                    Bank / Wallet QR code (optional)
+                  </span>
+                </div>
+                {qrPreviewUrl && (
+                  <button
+                    type="button"
+                    onClick={handleClearQrFile}
+                    className="no-spring inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="size-3" />
+                    <span>Clear</span>
+                  </button>
+                )}
+              </div>
+
+              {qrPreviewUrl ? (
+                <div className="flex items-center gap-3">
+                  <div className="size-14 rounded-xl bg-white p-1 shadow-xs shrink-0 overflow-hidden">
+                    <img
+                      src={qrPreviewUrl}
+                      alt="Selected QR preview"
+                      className="size-full object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-foreground truncate">
+                      {qrFile?.name || 'QR image ready'}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Displayed on card with a shareable scannable link.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="relative flex items-center justify-between gap-3 rounded-xl bg-card/80 hover:bg-card px-3.5 py-2.5 cursor-pointer transition-colors duration-(--motion-fast)">
+                  <span className="text-xs text-muted-foreground">
+                    Upload InstaPay, QRPh, GCash, or Maya QR (PNG/JPG/WebP)
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary">
+                    <Upload className="size-3.5" />
+                    Choose image
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/heic"
+                    aria-label="Upload QR code image"
+                    onClick={(e) => {
+                      e.currentTarget.value = '';
+                    }}
+                    onChange={(e) => handleSelectQrFile(e.target.files?.[0])}
+                    className="absolute inset-0 size-full opacity-0 cursor-pointer touch-manipulation"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Vault Color Picker with Presets + Custom Color */}
