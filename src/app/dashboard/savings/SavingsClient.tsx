@@ -1,24 +1,19 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { deleteSavingsAccountAction } from '@/app/actions/savings';
 import { toast } from 'sonner';
 import {
   PiggyBank,
   Plus,
-  Trash2,
   Sparkles,
   Banknote,
-  Building2,
-  Smartphone,
-  ArrowUpDown,
-  Receipt,
-  ChevronDown,
-  ChevronUp,
   Search,
 } from 'lucide-react';
 import { SavingsModal } from '@/components/Forms/SavingsModal';
 import { SavingsBalanceModal } from '@/components/Forms/SavingsBalanceModal';
+import { SavingsQrModal } from '@/components/Forms/SavingsQrModal';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -40,28 +35,57 @@ export function SavingsClient({
   initialAccounts,
   savingsTransactions = [],
 }: SavingsClientProps) {
+  const router = useRouter();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedForBalance, setSelectedForBalance] =
     useState<SavingsAccount | null>(null);
+  const [selectedForQr, setSelectedForQr] =
+    useState<SavingsAccount | null>(null);
+  const [qrPatches, setQrPatches] = useState<Record<string, Partial<SavingsAccount>>>({});
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState<number>(9);
-  const [expandedAccountTxs, setExpandedAccountTxs] = useState<Record<string, boolean>>({});
 
-  const totalSavings = initialAccounts.reduce(
+  useEffect(() => {
+    setQrPatches({});
+  }, [initialAccounts]);
+
+  const accounts = useMemo(
+    () =>
+      initialAccounts.map((acc) =>
+        qrPatches[acc.id] ? { ...acc, ...qrPatches[acc.id] } : acc
+      ),
+    [initialAccounts, qrPatches]
+  );
+
+  const handleAccountQrUpdated = (
+    accountId: string,
+    patch: Partial<SavingsAccount>
+  ) => {
+    setQrPatches((prev) => ({
+      ...prev,
+      [accountId]: { ...(prev[accountId] || {}), ...patch },
+    }));
+    setSelectedForQr((prev) =>
+      prev && prev.id === accountId ? { ...prev, ...patch } : prev
+    );
+    router.refresh();
+  };
+
+  const totalSavings = accounts.reduce(
     (sum, a) => sum + Number(a.current_balance),
     0
   );
 
-  const digitalSavings = initialAccounts
+  const digitalSavings = accounts
     .filter((a) => a.account_type === 'digital_bank')
     .reduce((sum, a) => sum + Number(a.current_balance), 0);
 
-  const cashOnHand = initialAccounts
+  const cashOnHand = accounts
     .filter((a) => a.account_type === 'cash' || a.account_type === 'ewallet')
     .reduce((sum, a) => sum + Number(a.current_balance), 0);
 
-  const filtered = initialAccounts.filter((a) => {
+  const filtered = accounts.filter((a) => {
     if (typeFilter === 'digital' && a.account_type !== 'digital_bank') return false;
     if (typeFilter === 'traditional' && a.account_type !== 'traditional_bank') return false;
     if (typeFilter === 'cash' && a.account_type !== 'cash' && a.account_type !== 'ewallet') return false;
@@ -93,35 +117,22 @@ export function SavingsClient({
     }
   };
 
-  const getTypeIcon = (type: string) => {
-    switch (type) {
-      case 'cash':
-        return Banknote;
-      case 'digital_bank':
-        return Sparkles;
-      case 'ewallet':
-        return Smartphone;
-      default:
-        return Building2;
-    }
-  };
-
   const typeTabs = [
-    { value: 'all', label: 'All', count: initialAccounts.length },
+    { value: 'all', label: 'All', count: accounts.length },
     {
       value: 'digital',
       label: 'Digital',
-      count: initialAccounts.filter((a) => a.account_type === 'digital_bank').length,
+      count: accounts.filter((a) => a.account_type === 'digital_bank').length,
     },
     {
       value: 'traditional',
       label: 'Traditional',
-      count: initialAccounts.filter((a) => a.account_type === 'traditional_bank').length,
+      count: accounts.filter((a) => a.account_type === 'traditional_bank').length,
     },
     {
       value: 'cash',
       label: 'Cash & wallets',
-      count: initialAccounts.filter((a) => a.account_type === 'cash' || a.account_type === 'ewallet').length,
+      count: accounts.filter((a) => a.account_type === 'cash' || a.account_type === 'ewallet').length,
     },
   ];
 
@@ -152,7 +163,7 @@ export function SavingsClient({
         <StatCard
           label="Total savings & cash"
           value={formatMoney(totalSavings)}
-          subtext={`Across ${initialAccounts.length} ${initialAccounts.length === 1 ? 'account' : 'accounts'} & wallets`}
+          subtext={`Across ${accounts.length} ${accounts.length === 1 ? 'account' : 'accounts'} & wallets`}
           icon={PiggyBank}
           variant="positive"
         />
@@ -255,13 +266,13 @@ export function SavingsClient({
         ) : (
           <EmptyState
             icon={PiggyBank}
-            title={initialAccounts.length === 0 ? 'No savings accounts added yet' : 'No accounts of this type'}
+            title={accounts.length === 0 ? 'No savings accounts added yet' : 'No accounts of this type'}
             description={
-              initialAccounts.length === 0
+              accounts.length === 0
                 ? 'Add your bank accounts, digital banks (Maya, MariBank, CIMB), or cash envelope to see your total money in one place.'
                 : 'No accounts match this filter.'
             }
-            actionText={initialAccounts.length === 0 ? 'Add savings or cash' : undefined}
+            actionText={accounts.length === 0 ? 'Add savings or cash' : undefined}
             onAction={() => setIsAddModalOpen(true)}
           />
         )
@@ -275,6 +286,7 @@ export function SavingsClient({
                   account={acc}
                   transactions={savingsTransactions}
                   onOpenBalanceModal={setSelectedForBalance}
+                  onOpenQrModal={setSelectedForQr}
                   onDelete={handleDelete}
                 />
               </div>
@@ -311,6 +323,13 @@ export function SavingsClient({
         isOpen={!!selectedForBalance}
         onClose={() => setSelectedForBalance(null)}
         account={selectedForBalance}
+      />
+
+      <SavingsQrModal
+        isOpen={!!selectedForQr}
+        onClose={() => setSelectedForQr(null)}
+        account={selectedForQr}
+        onAccountQrUpdated={handleAccountQrUpdated}
       />
     </div>
   );

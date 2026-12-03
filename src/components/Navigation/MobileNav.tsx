@@ -101,14 +101,14 @@ export function MobileNav() {
   }, [pathname]);
 
   return (
-    <div className="lg:hidden fixed inset-x-0 bottom-3 pb-safe z-40 flex justify-center pointer-events-none">
+    <div className="lg:hidden fixed inset-x-0 bottom-3 pb-safe z-40 flex justify-start sm:justify-center pl-3 pr-[4.5rem] sm:px-4 pointer-events-none">
       <nav
         id="mobile-bottom-nav"
         onClick={() => setIsShrunk(false)}
         onTouchStart={() => setIsShrunk(false)}
         onMouseEnter={() => setIsShrunk(false)}
         /* Shrink is a transform (no width/height animation) so nothing reflows mid-scroll */
-        className={`pointer-events-auto origin-bottom relative h-16 w-[min(22rem,calc(100vw-1.5rem))] rounded-[1.375rem] bg-card/95 backdrop-blur-xl shadow-lift px-1.5 select-none transition-transform duration-(--motion-base) ease-(--ease-spring-soft) ${
+        className={`pointer-events-auto origin-bottom relative h-16 w-full max-w-[22rem] rounded-[1.375rem] bg-card/95 backdrop-blur-xl shadow-lift px-1.5 select-none transition-transform duration-(--motion-base) ease-(--ease-spring-soft) ${
           isShrunk ? 'scale-[0.88] translate-y-1' : 'scale-100'
         }`}
         aria-label="Mobile Bottom Navigation"

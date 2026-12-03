@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { WEBSITE_ID } from '@/lib/constants';
+import { mapSavingsAccountForClient } from '@/lib/savings/qrShareServer';
 import { SavingsClient } from './SavingsClient';
 
 export default async function SavingsPage() {
@@ -30,10 +31,9 @@ export default async function SavingsPage() {
     .not('savings_id', 'is', null)
     .order('occurred_on', { ascending: false });
 
-  const mappedAccounts = (accounts || []).map((acc) => ({
-    ...acc,
-    color: acc.color || acc.color_theme,
-  }));
+  const mappedAccounts = (accounts || []).map((acc) =>
+    mapSavingsAccountForClient(acc)
+  );
 
   return (
     <SavingsClient

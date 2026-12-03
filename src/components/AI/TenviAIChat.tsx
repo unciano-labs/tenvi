@@ -2,7 +2,6 @@
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { TenviIcon } from '@/components/ui/TenviIcon';
 import { ChatHeader } from './ChatHeader';
@@ -868,13 +867,13 @@ export function TenviAIChat({
 
   return (
     <>
-      {/* Floating Trigger Button (Tenvi AI FAB) */}
+      {/* Floating Trigger Button (Tenvi AI Circle FAB) */}
       <div
-        className={`fixed z-40 transition-[opacity,transform] duration-(--motion-base) ease-(--ease-spring-pop) origin-bottom-right top-auto bottom-24 bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] right-4 lg:bottom-6 lg:right-6 ${
+        className={`fixed z-40 transition-[opacity,transform] duration-(--motion-base) ease-(--ease-spring-pop) origin-bottom-right bottom-3 pb-safe right-3 sm:right-4 lg:bottom-6 lg:right-6 lg:pb-0 h-16 lg:h-auto flex items-center ${
           isOpen
             ? 'opacity-0 scale-75 pointer-events-none'
             : isScrolledDown
-            ? 'opacity-85 scale-90 translate-y-2 pointer-events-auto'
+            ? 'opacity-90 scale-90 translate-y-1 pointer-events-auto'
             : 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
         }`}
       >
@@ -885,24 +884,12 @@ export function TenviAIChat({
           tabIndex={isOpen ? -1 : 0}
           aria-label="Open Tenvi AI Financial Assistant"
           title="Open Tenvi AI Financial Assistant"
-          className="group relative flex items-center justify-center md:justify-start gap-2.5 bg-background/90 dark:bg-card/90 backdrop-blur-xl border border-border/70 text-foreground w-12 h-12 md:w-auto md:h-12 md:px-3.5 md:py-2 rounded-2xl shadow-lg hover:shadow-xl hover:border-border hover:scale-105 active:scale-95 cursor-pointer touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all duration-200"
+          className="group relative flex items-center justify-center size-12 rounded-full bg-card/95 backdrop-blur-xl text-foreground shadow-lift hover:scale-105 active:scale-95 cursor-pointer touch-manipulation focus:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-transform duration-(--motion-fast) ease-(--ease-spring-pop)"
         >
-          {/* Icon Container with Corner Sparkle AI Badge */}
-          <div className="relative shrink-0 flex items-center justify-center">
-            <TenviIcon variant="solid" className="w-7 h-7 rounded-xl shadow-2xs group-hover:rotate-3 transition-transform duration-300" />
-            <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xs border border-background">
-              <Sparkles className="w-2.5 h-2.5 text-white animate-pulse" />
-            </span>
-          </div>
-
-          {/* Desktop Text Label */}
-          <div className="hidden md:flex flex-col text-left pr-1 leading-tight select-none">
-            <div className="text-xs font-bold tracking-tight flex items-center gap-1.5 text-foreground">
-              <span>Tenvi AI</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            </div>
-            <span className="text-[11px] text-muted-foreground font-medium">Financial Assistant</span>
-          </div>
+          <TenviIcon
+            variant="transparent"
+            className="size-8 text-foreground group-hover:rotate-3 transition-transform duration-(--motion-base) ease-(--ease-spring-pop)"
+          />
         </button>
       </div>
 

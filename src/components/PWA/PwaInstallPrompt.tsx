@@ -36,7 +36,14 @@ export function PwaInstallPrompt() {
 
   const [iosDialogOpen, setIosDialogOpen] = useState(false);
 
-  if (pathname?.startsWith('/remit') || !isMounted || isStandalone || isDismissed || !canInstall) {
+  if (
+    pathname?.startsWith('/remit') ||
+    pathname?.startsWith('/qr') ||
+    !isMounted ||
+    isStandalone ||
+    isDismissed ||
+    !canInstall
+  ) {
     return null;
   }
 

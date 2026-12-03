@@ -22,9 +22,10 @@ import {
   Trash2,
   Palette,
   MoreVertical,
-  Check,
   Sparkles,
   ArrowUpDown,
+  QrCode,
+  Share2,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -44,6 +45,7 @@ interface FlippableSavingsCardProps {
   account: SavingsAccount;
   transactions?: any[];
   onOpenBalanceModal: (account: SavingsAccount) => void;
+  onOpenQrModal: (account: SavingsAccount) => void;
   onDelete: (id: string) => void;
 }
 
@@ -51,6 +53,7 @@ export function FlippableSavingsCard({
   account,
   transactions = [],
   onOpenBalanceModal,
+  onOpenQrModal,
   onDelete,
 }: FlippableSavingsCardProps) {
   const [isFlipped, setIsFlipped] = useState(false);
@@ -192,8 +195,21 @@ export function FlippableSavingsCard({
                 </h3>
               </div>
 
-              {/* Accent & Pattern Picker Trigger */}
-              <div data-no-flip="true">
+              {/* Quick QR + Accent & Pattern Picker Triggers */}
+              <div className="flex items-center gap-1.5 shrink-0" data-no-flip="true">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenQrModal(account);
+                  }}
+                  className="no-spring size-9 -mt-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white/90 hover:text-white flex items-center justify-center transition-colors duration-(--motion-fast) cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                  title={account.qr_image_url ? 'Scan & share QR code' : 'Upload QR code'}
+                  aria-label={account.qr_image_url ? 'Scan & share QR code' : 'Upload QR code'}
+                >
+                  <QrCode className="size-3.5" />
+                </button>
+
                 <Popover open={isThemePopoverOpen} onOpenChange={setIsThemePopoverOpen}>
                   <PopoverTrigger
                     render={
@@ -251,12 +267,32 @@ export function FlippableSavingsCard({
               </div>
             </div>
 
-            {/* Front Middle: Chip + Balance */}
+            {/* Front Middle: Uploaded QR Preview (or EMV Chip) + Balance */}
             <div className="relative z-10 flex items-center justify-between gap-3 my-auto py-1">
-              <div className="flex shrink-0 items-center gap-2">
-                <EmvChip />
-                <ContactlessWave />
-              </div>
+              {account.qr_image_url ? (
+                <button
+                  type="button"
+                  data-no-flip="true"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenQrModal(account);
+                  }}
+                  className="no-spring group/qr relative size-14 sm:size-16 shrink-0 rounded-xl bg-white p-1 shadow-card overflow-hidden cursor-pointer outline-none transition-transform duration-(--motion-fast) hover:scale-105 focus-visible:ring-2 focus-visible:ring-white"
+                  title="Tap to scan or share QR code"
+                  aria-label={`Scan or share ${account.institution_name} ${account.name} QR code`}
+                >
+                  <img
+                    src={account.qr_image_url}
+                    alt={`${account.institution_name} QR code`}
+                    className="size-full object-contain select-none"
+                  />
+                </button>
+              ) : (
+                <div className="flex shrink-0 items-center gap-2">
+                  <EmvChip />
+                  <ContactlessWave />
+                </div>
+              )}
 
               <div className="min-w-0 text-right">
                 <span className="text-xs font-medium uppercase tracking-wider text-white/75 block">
@@ -334,6 +370,16 @@ export function FlippableSavingsCard({
                     <DropdownMenuItem
                       onClick={(e) => {
                         e.stopPropagation();
+                        onOpenQrModal(account);
+                      }}
+                      className="min-h-10 px-2.5 py-2 text-sm font-medium cursor-pointer flex items-center gap-2 hover:bg-muted rounded-lg"
+                    >
+                      <QrCode className="size-4 text-muted-foreground" />
+                      <span>{account.qr_image_url ? 'Scan & share QR' : 'Upload QR code'}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
                         onOpenBalanceModal(account);
                       }}
                       className="min-h-10 px-2.5 py-2 text-sm font-medium cursor-pointer flex items-center gap-2 hover:bg-muted rounded-lg"
@@ -404,9 +450,9 @@ export function FlippableSavingsCard({
               )}
             </div>
 
-            {/* Back Bottom: Quick Update Balance Action */}
+            {/* Back Bottom: Quick Update Balance + QR Actions */}
             <div
-              className="relative z-10 pt-2 flex items-center"
+              className="relative z-10 pt-2 flex items-center gap-2"
               data-no-flip="true"
               onClick={(e) => e.stopPropagation()}
             >
@@ -416,25 +462,57 @@ export function FlippableSavingsCard({
                   e.stopPropagation();
                   onOpenBalanceModal(account);
                 }}
-                className="w-full h-9 min-h-9 text-xs sm:text-sm font-semibold rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer flex items-center justify-center gap-1.5 focus-visible:ring-white/80 focus-visible:ring-offset-0"
+                className="flex-1 min-w-0 h-9 min-h-9 text-xs sm:text-sm font-semibold rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer flex items-center justify-center gap-1.5 focus-visible:ring-white/80 focus-visible:ring-offset-0"
               >
-                <ArrowUpDown className="size-3.5" />
-                <span>Adjust / record balance</span>
+                <ArrowUpDown className="size-3.5 shrink-0" />
+                <span className="truncate">Adjust balance</span>
+              </Button>
+
+              <Button
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenQrModal(account);
+                }}
+                className="shrink-0 h-9 min-h-9 px-3 text-xs sm:text-sm font-semibold rounded-xl bg-white/20 hover:bg-white/30 text-white cursor-pointer flex items-center justify-center gap-1.5 focus-visible:ring-white/80 focus-visible:ring-offset-0"
+                title={account.qr_image_url ? 'Scan & share QR' : 'Upload QR code'}
+              >
+                {account.qr_image_url ? (
+                  <Share2 className="size-3.5 shrink-0" />
+                ) : (
+                  <QrCode className="size-3.5 shrink-0" />
+                )}
+                <span>{account.qr_image_url ? 'QR' : 'Add QR'}</span>
               </Button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Tap to Flip Guide Indicator with Hover Animation */}
-      <button
-        type="button"
-        onClick={() => setIsFlipped((prev) => !prev)}
-        className="no-spring mt-2 inline-flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground font-medium transition-colors duration-(--motion-fast) ease-(--ease-in-out) cursor-pointer px-3 rounded-full hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <RotateCcw className={`size-3.5 transition-transform duration-(--motion-base) ease-(--ease-spring-pop) ${isFlipped ? 'rotate-180' : ''}`} />
-        <span>{isFlipped ? 'Tap to view front' : 'Tap to flip'}</span>
-      </button>
+      {/* Card Footer Actions: Flip + Scan/Share/Upload QR */}
+      <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setIsFlipped((prev) => !prev)}
+          className="no-spring inline-flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground font-medium transition-colors duration-(--motion-fast) ease-(--ease-in-out) cursor-pointer px-3 rounded-full hover:bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <RotateCcw className={`size-3.5 transition-transform duration-(--motion-base) ease-(--ease-spring-pop) ${isFlipped ? 'rotate-180' : ''}`} />
+          <span>{isFlipped ? 'Tap to view front' : 'Tap to flip'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenQrModal(account)}
+          className={`no-spring inline-flex min-h-10 items-center gap-1.5 text-sm font-medium transition-colors duration-(--motion-fast) ease-(--ease-in-out) cursor-pointer px-3 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            account.qr_image_url
+              ? 'text-primary bg-primary/10 hover:bg-primary/15'
+              : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+          }`}
+        >
+          <QrCode className="size-3.5" />
+          <span>{account.qr_image_url ? 'Scan & share QR' : 'Upload QR'}</span>
+        </button>
+      </div>
     </div>
   );
 }

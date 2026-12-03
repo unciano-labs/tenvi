@@ -9,13 +9,189 @@ import {
   updateLiabilitySchema,
   liabilityPaymentSchema,
 } from '@/lib/validations/schemas';
-import { LiabilityInput, LiabilityPaymentInput } from '@/types';
+import { Liability, LiabilityInput, LiabilityPaymentInput } from '@/types';
 import { logAuditEntry } from '@/lib/audit/logger';
 import {
   calculateAmortizationSchedule,
   applyInstallmentToggleToLiability,
   syncPropertyLoanAmortization,
 } from '@/lib/finance/calculations';
+import {
+  buildLiabilityInstallmentNoteTag,
+  buildPaidInstallmentTxPayloads,
+} from '@/lib/finance/propertyCalendar';
+
+/**
+ * Ensures all paid installments in an asset-linked liability's amortization schedule
+ * have matching bili_transactions rows (and removes rows for unpaid/unlinked installments).
+ * Applies uniformly to all liability types (mortgage, auto_loan, personal_loan, etc.).
+ */
+async function syncLiabilityPaidInstallmentsToTransactions(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  liability: Pick<
+    Liability,
+    | 'id'
+    | 'name'
+    | 'property_id'
+    | 'original_principal'
+    | 'current_principal_balance'
+    | 'annual_interest_rate'
+    | 'interest_rate_type'
+    | 'interest_rate'
+    | 'term_months'
+    | 'monthly_payment'
+    | 'is_amortization_overridden'
+    | 'due_day'
+    | 'start_date'
+    | 'first_payment_date'
+    | 'paid_installment_numbers'
+    | 'savings_id'
+  >,
+  options?: {
+    onlyInstallmentNumber?: number;
+    toggledIsPaid?: boolean;
+    previousPropertyId?: string | null;
+    previousName?: string | null;
+  }
+): Promise<string[]> {
+  const createdIds: string[] = [];
+
+  // If property link changed or name changed, clean up stale synced entries on the old property
+  if (
+    options?.previousPropertyId &&
+    options.previousPropertyId !== liability.property_id
+  ) {
+    const oldPrefix = `${options.previousName || liability.name} — Installment #`;
+    const { data: oldPropTxs } = await supabase
+      .from('bili_transactions')
+      .select('id, note')
+      .eq('website_id', WEBSITE_ID)
+      .eq('user_id', userId)
+      .eq('property_id', options.previousPropertyId)
+      .is('deleted_at', null);
+
+    const oldIds = (oldPropTxs || [])
+      .filter((t: { id: string; note?: string | null }) =>
+        (t.note || '').startsWith(oldPrefix)
+      )
+      .map((t: { id: string }) => t.id);
+
+    if (oldIds.length > 0) {
+      await supabase
+        .from('bili_transactions')
+        .update({ deleted_at: new Date().toISOString() })
+        .in('id', oldIds)
+        .eq('website_id', WEBSITE_ID)
+        .eq('user_id', userId);
+    }
+  }
+
+  if (!liability.property_id || Number(liability.term_months || 0) <= 0) {
+    return createdIds;
+  }
+
+  const { data: existingPropTxs } = await supabase
+    .from('bili_transactions')
+    .select('id, note')
+    .eq('website_id', WEBSITE_ID)
+    .eq('user_id', userId)
+    .eq('property_id', liability.property_id)
+    .is('deleted_at', null);
+
+  const existingList = existingPropTxs || [];
+
+  // Single installment toggle path
+  if (options?.onlyInstallmentNumber !== undefined) {
+    const installmentTag = buildLiabilityInstallmentNoteTag(
+      liability.name,
+      options.onlyInstallmentNumber
+    );
+    const matchingTxIds = existingList
+      .filter((t: { id: string; note?: string | null }) =>
+        (t.note || '').startsWith(installmentTag)
+      )
+      .map((t: { id: string }) => t.id);
+
+    if (options.toggledIsPaid && matchingTxIds.length === 0) {
+      const payloads = buildPaidInstallmentTxPayloads(liability, [
+        options.onlyInstallmentNumber,
+      ]);
+      if (payloads.length > 0) {
+        const rows = payloads.map((p) => ({
+          website_id: WEBSITE_ID,
+          user_id: userId,
+          property_id: p.property_id,
+          amount: p.amount,
+          kind: p.kind,
+          payment_method: p.payment_method,
+          credit_card_id: p.credit_card_id,
+          savings_id: p.savings_id,
+          occurred_on: p.occurred_on,
+          note: p.note,
+        }));
+        const { data: inserted, error: insertErr } = await supabase
+          .from('bili_transactions')
+          .insert(rows)
+          .select('id');
+        if (insertErr) {
+          console.error('Error syncing paid installment to asset ledger:', insertErr);
+        } else if (inserted) {
+          for (const row of inserted) {
+            if (row?.id) createdIds.push(row.id);
+          }
+        }
+      }
+    } else if (options.toggledIsPaid === false && matchingTxIds.length > 0) {
+      await supabase
+        .from('bili_transactions')
+        .update({ deleted_at: new Date().toISOString() })
+        .in('id', matchingTxIds)
+        .eq('website_id', WEBSITE_ID)
+        .eq('user_id', userId);
+    }
+    return createdIds;
+  }
+
+  // Full schedule sync (create / update): insert any paid installments not yet recorded
+  const payloads = buildPaidInstallmentTxPayloads(liability);
+  if (payloads.length === 0) return createdIds;
+
+  const missingPayloads = payloads.filter((p) => {
+    const tag = buildLiabilityInstallmentNoteTag(liability.name, p.installmentNumber);
+    return !existingList.some((t: { note?: string | null }) =>
+      (t.note || '').startsWith(tag)
+    );
+  });
+
+  if (missingPayloads.length > 0) {
+    const rows = missingPayloads.map((p) => ({
+      website_id: WEBSITE_ID,
+      user_id: userId,
+      property_id: p.property_id,
+      amount: p.amount,
+      kind: p.kind,
+      payment_method: p.payment_method,
+      credit_card_id: p.credit_card_id,
+      savings_id: p.savings_id,
+      occurred_on: p.occurred_on,
+      note: p.note,
+    }));
+    const { data: inserted, error: insertErr } = await supabase
+      .from('bili_transactions')
+      .insert(rows)
+      .select('id');
+    if (insertErr) {
+      console.error('Error syncing liability paid installments:', insertErr);
+    } else if (inserted) {
+      for (const row of inserted) {
+        if (row?.id) createdIds.push(row.id);
+      }
+    }
+  }
+
+  return createdIds;
+}
 
 export async function createLiabilityAction(data: LiabilityInput) {
   const auth = await requireWebsiteUser();
@@ -130,7 +306,7 @@ export async function createLiabilityAction(data: LiabilityInput) {
       paid_installment_numbers: resolvedPaidNumbers,
       notes: notes || null,
     })
-    .select('id')
+    .select('*')
     .single();
 
   if (error || !newLiability) {
@@ -138,8 +314,17 @@ export async function createLiabilityAction(data: LiabilityInput) {
     return { error: 'Failed to create liability record. Please try again.' };
   }
 
+  if (propertyId && resolvedPaidNumbers.length > 0) {
+    await syncLiabilityPaidInstallmentsToTransactions(
+      supabase,
+      user.id,
+      newLiability as Liability
+    );
+  }
+
   revalidatePath('/dashboard');
   revalidatePath('/dashboard/properties');
+  revalidatePath('/dashboard/transactions');
   if (propertyId) {
     await syncPropertyLoanAmortization(supabase, propertyId);
     revalidatePath(`/dashboard/properties/${propertyId}`);
@@ -202,16 +387,16 @@ export async function updateLiabilityAction(data: any) {
   const validCreditCardId = validLinkedType === 'credit_card' && creditCardId ? creditCardId : null;
   const validSavingsId = validLinkedType === 'savings' && savingsId ? savingsId : null;
 
-  // Fetch previous liability to know if a credit card was previously linked
+  // Fetch previous liability to know if a credit card or property was previously linked
   const { data: previousLiability } = await supabase
     .from('bili_liabilities')
-    .select('credit_card_id, property_id')
+    .select('credit_card_id, property_id, name')
     .eq('id', liabilityId)
     .eq('website_id', WEBSITE_ID)
     .eq('user_id', user.id)
     .maybeSingle();
 
-  const { error } = await supabase
+  const { data: updatedLiability, error } = await supabase
     .from('bili_liabilities')
     .update({
       name,
@@ -238,15 +423,30 @@ export async function updateLiabilityAction(data: any) {
     })
     .eq('id', liabilityId)
     .eq('website_id', WEBSITE_ID)
-    .eq('user_id', user.id);
+    .eq('user_id', user.id)
+    .select('*')
+    .single();
 
   if (error) {
     console.error('Error updating liability:', error);
     return { error: 'Failed to update liability details.' };
   }
 
+  if (updatedLiability) {
+    await syncLiabilityPaidInstallmentsToTransactions(
+      supabase,
+      user.id,
+      updatedLiability as Liability,
+      {
+        previousPropertyId: previousLiability?.property_id ?? null,
+        previousName: previousLiability?.name ?? null,
+      }
+    );
+  }
+
   revalidatePath('/dashboard');
   revalidatePath('/dashboard/properties');
+  revalidatePath('/dashboard/transactions');
   if (propertyId) {
     await syncPropertyLoanAmortization(supabase, propertyId);
     revalidatePath(`/dashboard/properties/${propertyId}`);
@@ -398,37 +598,60 @@ export async function recordLiabilityPaymentAction(data: LiabilityPaymentInput) 
     if (deductErr) {
       return { error: 'Failed to deduct from savings account.' };
     }
+  }
 
-    // Create principal debt-reduction transaction (transfer: not double-counted as expense)
-    if (effectivePrincipal > 0) {
-      await supabase.from('bili_transactions').insert({
-        website_id: WEBSITE_ID,
-        user_id: user.id,
-        savings_id: savingsAccountId,
-        property_id: liability.property_id || null,
+  // 2b. Always record payment transaction(s) in bili_transactions for ledger traceability
+  // (covers both savings-funded payments and external/cash payments)
+  const txPaymentMethod = savingsAccountId ? 'bank_transfer' : 'cash';
+  const txBase = {
+    website_id: WEBSITE_ID,
+    user_id: user.id,
+    savings_id: savingsAccountId || null,
+    property_id: liability.property_id || null,
+    payment_method: txPaymentMethod,
+    occurred_on: paidOn,
+  };
+
+  const createdTransactionIds: string[] = [];
+
+  if (effectivePrincipal > 0) {
+    const { data: prinTx, error: prinTxErr } = await supabase
+      .from('bili_transactions')
+      .insert({
+        ...txBase,
         amount: effectivePrincipal,
         kind: 'transfer',
-        category: 'Debt / Loan Payment',
-        description: note ? `${note} (Principal)` : `Principal payment for ${liability.name}`,
-        occurred_on: paidOn,
-        is_cleared: true,
-      });
+        note:
+          effectiveInterest > 0
+            ? note
+              ? `${note} (Principal)`
+              : `Principal payment for ${liability.name}`
+            : note || `Payment for ${liability.name}`,
+      })
+      .select('id')
+      .single();
+    if (prinTxErr) {
+      console.error('Error recording liability principal transaction:', prinTxErr);
+    } else if (prinTx?.id) {
+      createdTransactionIds.push(prinTx.id);
     }
+  }
 
-    // Create interest financing expense transaction (expense: accurate income/expense P&L)
-    if (effectiveInterest > 0) {
-      await supabase.from('bili_transactions').insert({
-        website_id: WEBSITE_ID,
-        user_id: user.id,
-        savings_id: savingsAccountId,
-        property_id: liability.property_id || null,
+  if (effectiveInterest > 0) {
+    const { data: intTx, error: intTxErr } = await supabase
+      .from('bili_transactions')
+      .insert({
+        ...txBase,
         amount: effectiveInterest,
         kind: 'expense',
-        category: 'Interest & Finance Charges',
-        description: note ? `${note} (Interest)` : `Loan interest for ${liability.name}`,
-        occurred_on: paidOn,
-        is_cleared: true,
-      });
+        note: note ? `${note} (Interest)` : `Loan interest for ${liability.name}`,
+      })
+      .select('id')
+      .single();
+    if (intTxErr) {
+      console.error('Error recording liability interest transaction:', intTxErr);
+    } else if (intTx?.id) {
+      createdTransactionIds.push(intTx.id);
     }
   }
 
@@ -463,10 +686,10 @@ export async function recordLiabilityPaymentAction(data: LiabilityPaymentInput) 
   }
   if (savingsAccountId || liability.savings_id) {
     revalidatePath('/dashboard/savings');
-    revalidatePath('/dashboard/transactions');
   }
+  revalidatePath('/dashboard/transactions');
 
-  return { success: true, newBalance, status: newStatus };
+  return { success: true, newBalance, status: newStatus, createdTransactionIds };
 }
 
 export async function toggleLiabilityInstallmentPaidAction(
@@ -516,6 +739,20 @@ export async function toggleLiabilityInstallmentPaidAction(
     return { error: 'Failed to update installment status.' };
   }
 
+  // Sync installment payment to asset ledger transactions when linked to a property (all liability types)
+  const createdTransactionIds = await syncLiabilityPaidInstallmentsToTransactions(
+    supabase,
+    user.id,
+    {
+      ...(liability as Liability),
+      paid_installment_numbers: updatedPaid,
+    },
+    {
+      onlyInstallmentNumber: installmentNumber,
+      toggledIsPaid: isPaid,
+    }
+  );
+
   await logAuditEntry({
     userId: user.id,
     action: 'UPDATE',
@@ -546,5 +783,6 @@ export async function toggleLiabilityInstallmentPaidAction(
     paidInstallmentNumbers: updatedPaid,
     currentPrincipalBalance: newRemainingBalance,
     status: newStatus,
+    createdTransactionIds,
   };
 }

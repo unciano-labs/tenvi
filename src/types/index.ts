@@ -40,6 +40,12 @@ export interface SavingsAccount {
   color_theme: string;
   color?: string;
   is_active: boolean;
+  qr_code_path?: string | null;
+  qr_code_mime?: string | null;
+  qr_share_enabled?: boolean;
+  qr_updated_at?: string | null;
+  qr_image_url?: string | null;
+  qr_share_path?: string | null;
   created_at: string;
   updated_at: string;
 }

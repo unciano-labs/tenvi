@@ -16,18 +16,21 @@ import {
   ShieldCheck,
   Clock,
   ChevronRight,
-  Receipt,
   FileText,
   Search,
   AlertCircle,
   Sparkles,
   ArrowUpRight,
   ArrowDownRight,
+  ArrowDown,
   Store,
   Trees,
   Wrench,
   Layers,
   ShieldAlert,
+  Calendar,
+  Gauge,
+  Home,
 } from 'lucide-react';
 import { PropertyModal } from '@/components/Forms/PropertyModal';
 import { PropertyTransactionModal } from '@/components/Forms/PropertyTransactionModal';
@@ -37,12 +40,21 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { confirmModal } from '@/components/ui/GlobalDialog';
+import { cn } from '@/lib/utils';
 import {
   formatMoney,
   calculatePropertyFinancials,
   calculateDocumentExpiryStatus,
 } from '@/lib/finance/calculations';
+import { deriveMissingPaidInstallmentTransactions } from '@/lib/finance/propertyCalendar';
 import {
   Property,
   PropertyType,
@@ -126,14 +138,23 @@ export function PropertiesClient({
     }
   };
 
+  // Include any pre-existing paid installments from linked liability amortization schedules
+  const effectiveTransactions = useMemo(
+    () => [
+      ...transactions,
+      ...deriveMissingPaidInstallmentTransactions(liabilities, transactions),
+    ],
+    [transactions, liabilities]
+  );
+
   // Property financials lookup
   const propertyFinancialsMap = useMemo(() => {
     const map = new Map<string, ReturnType<typeof calculatePropertyFinancials>>();
     properties.forEach((p) => {
-      map.set(p.id, calculatePropertyFinancials(p, transactions, liabilities));
+      map.set(p.id, calculatePropertyFinancials(p, effectiveTransactions, liabilities));
     });
     return map;
-  }, [properties, transactions, liabilities]);
+  }, [properties, effectiveTransactions, liabilities]);
 
   // Global Portfolio Overview Calculations
   const portfolioSummary = useMemo(() => {
@@ -282,6 +303,41 @@ export function PropertiesClient({
     });
   }, [properties, searchQuery, selectedType]);
 
+  const assetTypeTabs = useMemo(() => {
+    const vehicleCount = properties.filter((p) => p.property_type === 'vehicle').length;
+    const realEstateCount = properties.filter(
+      (p) =>
+        p.property_type === 'real_estate' ||
+        p.property_type === 'commercial' ||
+        p.property_type === 'land'
+    ).length;
+
+    return [
+      {
+        value: 'all' as const,
+        label: 'All assets',
+        count: properties.length,
+        icon: Layers,
+      },
+      {
+        value: 'vehicle' as const,
+        label: 'Vehicles',
+        count: vehicleCount,
+        icon: Car,
+      },
+      {
+        value: 'real_estate' as const,
+        label: 'Real estate',
+        count: realEstateCount,
+        icon: Building2,
+      },
+    ];
+  }, [properties]);
+
+  const activeTabOption =
+    assetTypeTabs.find((tab) => tab.value === selectedType) ?? assetTypeTabs[0];
+  const ActiveTabIcon = activeTabOption.icon;
+
   const getAssetIcon = (type: PropertyType) => {
     switch (type) {
       case 'vehicle':
@@ -302,74 +358,95 @@ export function PropertiesClient({
   return (
     <div className="flex flex-col gap-6 sm:gap-8">
       {/* Header */}
-      <div className="page-header">
-        <div>
+      <div className="flex flex-col @2xl/main:flex-row @2xl/main:items-start @2xl/main:justify-between gap-4">
+        <div className="min-w-0">
+          <nav
+            aria-label="Breadcrumb"
+            className="hidden @2xl/main:flex items-center gap-1.5 text-xs text-muted-foreground mb-1.5"
+          >
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+            >
+              <Home className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Dashboard</span>
+            </Link>
+            <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="text-foreground font-medium">Portfolio dashboard</span>
+          </nav>
           <h1 className="text-display text-foreground">
-            Property and asset portfolio
+            Portfolio dashboard
           </h1>
-          <p className="mt-2 max-w-prose text-sm sm:text-base text-muted-foreground">
+          <p className="mt-1.5 max-w-prose text-xs sm:text-sm text-muted-foreground">
             Manage vehicles, real estate, income-generating units, daily boundaries, and loan/insurance renewals.
           </p>
         </div>
 
-        <div className="page-header-actions">
+        <div className="grid grid-cols-2 gap-2.5 @2xl/main:flex @2xl/main:flex-col @2xl/main:items-end @2xl/main:gap-2 shrink-0">
           <Button
             type="button"
             onClick={() => {
               setEditingProperty(null);
               setIsAddPropertyModalOpen(true);
             }}
-            className="gap-2"
+            className="min-h-12 @2xl/main:min-h-10 @2xl/main:h-10 px-3 @2xl/main:px-4 text-xs sm:text-sm gap-1.5 rounded-xl"
           >
-            <Plus className="w-4 h-4" />
-            Add property or vehicle
+            <Plus className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              <span className="@2xl/main:hidden">Add property/vehicle</span>
+              <span className="hidden @2xl/main:inline">Add property or vehicle</span>
+            </span>
           </Button>
 
-          <Button
-            type="button"
-            variant="soft"
-            onClick={() => handleOpenGeneralTx('income')}
-            className="gap-1.5"
-          >
-            <ArrowDownRight className="w-4 h-4 text-success" />
-            Log income
-          </Button>
+          <div className="contents @2xl/main:flex @2xl/main:flex-wrap @2xl/main:items-center @2xl/main:justify-end @2xl/main:gap-2">
+            <Button
+              type="button"
+              variant="soft"
+              onClick={() => handleOpenGeneralTx('income')}
+              className="min-h-12 @2xl/main:min-h-9 @2xl/main:h-9 px-3 @2xl/main:px-3.5 text-xs sm:text-sm gap-1.5 rounded-xl"
+            >
+              <ArrowDownRight className="w-4 h-4 text-success shrink-0" />
+              <span className="truncate">Log income</span>
+            </Button>
 
-          <Button
-            type="button"
-            variant="soft"
-            onClick={() => handleOpenGeneralTx('expense')}
-            className="gap-1.5"
-          >
-            <ArrowUpRight className="w-4 h-4 text-danger" />
-            Log expense
-          </Button>
+            <Button
+              type="button"
+              variant="soft"
+              onClick={() => handleOpenGeneralTx('expense')}
+              className="min-h-12 @2xl/main:min-h-9 @2xl/main:h-9 px-3 @2xl/main:px-3.5 text-xs sm:text-sm gap-1.5 rounded-xl"
+            >
+              <ArrowUpRight className="w-4 h-4 text-danger shrink-0" />
+              <span className="truncate">Log expense</span>
+            </Button>
 
-          <Button
-            type="button"
-            variant="soft"
-            onClick={() => {
-              setEditingLiability(null);
-              setIsLiabilityModalOpen(true);
-            }}
-            className="gap-1.5"
-          >
-            <ShieldAlert className="w-4 h-4 text-primary" />
-            Add mortgage or debt
-          </Button>
-
+            <Button
+              type="button"
+              variant="soft"
+              onClick={() => {
+                setEditingLiability(null);
+                setIsLiabilityModalOpen(true);
+              }}
+              className="min-h-12 @2xl/main:min-h-9 @2xl/main:h-9 px-3 @2xl/main:px-3.5 text-xs sm:text-sm gap-1.5 rounded-xl"
+            >
+              <ShieldAlert className="w-4 h-4 text-primary shrink-0" />
+              <span className="truncate">
+                <span className="@2xl/main:hidden">Add debt/mortgage</span>
+                <span className="hidden @2xl/main:inline">Add mortgage or debt</span>
+              </span>
+            </Button>
+          </div>
         </div>
       </div>
 
-      {/* Portfolio Overview Stat Cards */}
-      <div className="grid grid-cols-1 @lg/main:grid-cols-2 @2xl/main:grid-cols-6 gap-4">
+      {/* Primary Portfolio Cards (2 columns on both mobile and desktop) */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
         <StatCard
           label="Total portfolio value"
           value={formatMoney(portfolioSummary.totalValuation)}
           subtext={`${properties.length} total assets (${portfolioSummary.activeCount} active)`}
           icon={Building2}
           variant="neutral"
-          className="@2xl/main:col-span-3 @container [&_.text-figure]:text-[length:min(var(--text-figure),11cqi)] [&_.text-figure]:whitespace-nowrap [&_.text-figure]:break-normal"
+          className="p-3.5 @xl/main:p-5 [&>div:first-child]:mb-2.5 [&>div:first-child]:@xl/main:mb-4 [&_.text-figure]:text-[length:min(var(--text-figure),10.5cqi)] [&_.text-figure]:whitespace-nowrap [&_.text-figure]:break-normal"
         />
 
         <StatCard
@@ -378,70 +455,137 @@ export function PropertiesClient({
           subtext={`${formatMoney(totalLiabilitiesBalance)} debt liabilities`}
           icon={ShieldCheck}
           variant={netPortfolioEquity > 0 ? 'positive' : 'warning'}
-          className="@2xl/main:col-span-3 @container [&_.text-figure]:text-[length:min(var(--text-figure),11cqi)] [&_.text-figure]:whitespace-nowrap [&_.text-figure]:break-normal"
-        />
-
-        <StatCard
-          label="Total asset income"
-          value={formatMoney(portfolioSummary.totalIncome)}
-          subtext="Boundary, fares, rentals logged"
-          icon={TrendingUp}
-          variant="positive"
-          className="@2xl/main:col-span-2 @container [&_.text-figure]:text-[length:min(var(--text-figure),11cqi)] [&_.text-figure]:whitespace-nowrap [&_.text-figure]:break-normal"
-        />
-
-        <StatCard
-          label="Operating expenses"
-          value={formatMoney(portfolioSummary.totalExpense)}
-          subtext="Amortizations, PMS, repairs, insurance"
-          icon={TrendingDown}
-          variant="negative"
-          className="@2xl/main:col-span-2 @container [&_.text-figure]:text-[length:min(var(--text-figure),11cqi)] [&_.text-figure]:whitespace-nowrap [&_.text-figure]:break-normal"
-        />
-
-        <StatCard
-          label="Net cash flow"
-          value={formatMoney(portfolioSummary.netCashFlow)}
-          subtext={
-            portfolioSummary.netCashFlow >= 0
-              ? 'Positive operating return'
-              : 'Negative cash flow (investing phase)'
-          }
-          icon={Sparkles}
-          variant={portfolioSummary.netCashFlow >= 0 ? 'positive' : 'warning'}
-          className="@lg/main:col-span-2 @2xl/main:col-span-2 @container [&_.text-figure]:text-[length:min(var(--text-figure),11cqi)] [&_.text-figure]:whitespace-nowrap [&_.text-figure]:break-normal"
+          className="p-3.5 @xl/main:p-5 [&>div:first-child]:mb-2.5 [&>div:first-child]:@xl/main:mb-4 [&_.text-figure]:text-[length:min(var(--text-figure),10.5cqi)] [&_.text-figure]:whitespace-nowrap [&_.text-figure]:break-normal"
         />
       </div>
 
+      {/* Flow & Activity (Unified list card on mobile, 3-col StatCards on desktop) */}
+      <section aria-label="Flow and activity" className="flex flex-col gap-3">
+        <h2 className="text-sm font-semibold text-muted-foreground">
+          Flow &amp; activity
+        </h2>
+
+        {/* Mobile View */}
+        <Card className="@xl/main:hidden p-4 gap-3.5">
+          <div className="flex items-start justify-between gap-3 min-w-0">
+            <span className="text-sm font-medium text-foreground pt-0.5">
+              Total asset income
+            </span>
+            <div className="text-right min-w-0">
+              <div className="num inline-flex items-center justify-end gap-1 text-sm font-bold text-foreground whitespace-nowrap">
+                <span>{formatMoney(portfolioSummary.totalIncome)}</span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-success shrink-0" aria-hidden="true" />
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Boundary, fares, rentals logged
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start justify-between gap-3 min-w-0">
+            <span className="text-sm font-medium text-foreground pt-0.5">
+              Operating expenses
+            </span>
+            <div className="text-right min-w-0">
+              <div className="num inline-flex items-center justify-end gap-1 text-sm font-bold text-foreground whitespace-nowrap">
+                <span>{formatMoney(portfolioSummary.totalExpense)}</span>
+                <ArrowDownRight className="w-3.5 h-3.5 text-danger shrink-0" aria-hidden="true" />
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Amortizations, PMS, repairs, insurance
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start justify-between gap-3 min-w-0">
+            <span className="text-sm font-medium text-foreground pt-0.5">
+              Net cash flow
+            </span>
+            <div className="text-right min-w-0">
+              <div
+                className={cn(
+                  'num text-sm font-bold whitespace-nowrap',
+                  portfolioSummary.netCashFlow >= 0 ? 'text-success' : 'text-warning-soft-foreground'
+                )}
+              >
+                {formatMoney(portfolioSummary.netCashFlow)}
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {portfolioSummary.netCashFlow >= 0
+                  ? 'Positive operating return'
+                  : 'Negative cash flow (investing phase)'}
+              </p>
+            </div>
+          </div>
+        </Card>
+
+        {/* Desktop View */}
+        <div className="hidden @xl/main:grid @xl/main:grid-cols-3 gap-4">
+          <StatCard
+            label="Total asset income"
+            value={formatMoney(portfolioSummary.totalIncome)}
+            subtext="Boundary, fares, rentals logged"
+            icon={TrendingUp}
+            variant="positive"
+            className="[&_.text-figure]:text-[length:min(var(--text-figure),11cqi)] [&_.text-figure]:whitespace-nowrap [&_.text-figure]:break-normal"
+          />
+
+          <StatCard
+            label="Operating expenses"
+            value={formatMoney(portfolioSummary.totalExpense)}
+            subtext="Amortizations, PMS, repairs, insurance"
+            icon={TrendingDown}
+            variant="negative"
+            className="[&_.text-figure]:text-[length:min(var(--text-figure),11cqi)] [&_.text-figure]:whitespace-nowrap [&_.text-figure]:break-normal"
+          />
+
+          <StatCard
+            label="Net cash flow"
+            value={formatMoney(portfolioSummary.netCashFlow)}
+            subtext={
+              portfolioSummary.netCashFlow >= 0
+                ? 'Positive operating return'
+                : 'Negative cash flow (investing phase)'
+            }
+            icon={Sparkles}
+            variant={portfolioSummary.netCashFlow >= 0 ? 'positive' : 'warning'}
+            className="[&_.text-figure]:text-[length:min(var(--text-figure),11cqi)] [&_.text-figure]:whitespace-nowrap [&_.text-figure]:break-normal"
+          />
+        </div>
+      </section>
+
       {/* Monthly Commitments Quick Bar */}
-      <Card className="p-5 sm:p-6 min-w-0 flex-row flex-wrap items-center justify-between gap-6">
-        <div className="@container flex flex-col gap-1 min-w-0 flex-1 basis-72">
+      <Card className="p-4 sm:p-6 min-w-0 grid grid-cols-1 @[20rem]:grid-cols-12 @xl/main:flex @xl/main:flex-row @xl/main:items-center @xl/main:justify-between gap-4 @xl/main:gap-6">
+        <div className="@container @[20rem]:col-span-7 @xl/main:flex-1 flex flex-col gap-1 min-w-0">
           <div className="flex items-center gap-2 text-label text-muted-foreground">
             <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
             Monthly commitments
           </div>
           <div className="num text-[length:min(var(--text-figure),11cqi)] font-bold leading-tight tracking-tight text-foreground whitespace-nowrap">
             {formatMoney(portfolioSummary.monthlyCommitments)}
-            <span className="text-sm font-normal tracking-normal text-muted-foreground ml-1.5">/ month</span>
+            <span className="text-xs sm:text-sm font-normal tracking-normal text-muted-foreground ml-1">
+              / month
+            </span>
           </div>
-          <p className="num text-sm text-muted-foreground max-w-prose">
+          <p className="num text-xs sm:text-sm text-muted-foreground max-w-prose">
             Includes {formatMoney(portfolioSummary.totalMonthlyAmortization)} in monthly loan amortizations +{' '}
             {formatMoney(portfolioSummary.totalAnnualInsurance / 12)} /mo annual insurance reserve.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 flex-1 basis-72 min-w-0">
-          <div className="@container p-4 rounded-xl bg-muted/50 min-w-0 flex flex-col gap-1">
-            <span className="text-label text-muted-foreground block">
-              Monthly loan payments
+        <div className="@[20rem]:col-span-5 @xl/main:flex-1 rounded-xl bg-muted/50 p-3 flex flex-col justify-center gap-3 @xl/main:bg-transparent @xl/main:p-0 @xl/main:grid @xl/main:grid-cols-2 @xl/main:gap-3 min-w-0">
+          <div className="@container @xl/main:p-4 @xl/main:rounded-xl @xl/main:bg-muted/50 min-w-0 flex flex-col gap-0.5 @xl/main:gap-1">
+            <span className="text-xs sm:text-label text-muted-foreground block">
+              <span className="@xl/main:hidden">Monthly loan</span>
+              <span className="hidden @xl/main:inline">Monthly loan payments</span>
             </span>
             <span className="num text-[length:min(1.125rem,12cqi)] font-bold text-foreground block whitespace-nowrap">
               {formatMoney(portfolioSummary.totalMonthlyAmortization)}
             </span>
           </div>
 
-          <div className="@container p-4 rounded-xl bg-muted/50 min-w-0 flex flex-col gap-1">
-            <span className="text-label text-muted-foreground block">
+          <div className="@container @xl/main:p-4 @xl/main:rounded-xl @xl/main:bg-muted/50 min-w-0 flex flex-col gap-0.5 @xl/main:gap-1">
+            <span className="text-xs sm:text-label text-muted-foreground block">
               Annual insurance
             </span>
             <span className="num text-[length:min(1.125rem,12cqi)] font-bold text-foreground block whitespace-nowrap">
@@ -451,174 +595,208 @@ export function PropertiesClient({
         </div>
       </Card>
 
-      {/* Urgent Asset Obligations Alert Banner */}
-      {portfolioSummary.urgentObligations.length > 0 && (
-        <Card className="p-5 bg-warning-soft shadow-none gap-3 min-w-0">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-5 h-5 text-warning-soft-foreground shrink-0" />
-            <h4 className="text-sm font-semibold text-amber-950 dark:text-amber-200">
-              Upcoming fixed obligations ({portfolioSummary.urgentObligations.length} due soon)
-            </h4>
-          </div>
+      {/* Alerts Grid: Stacked on Mobile, Side-by-Side on Desktop */}
+      {(portfolioSummary.urgentObligations.length > 0 ||
+        documentInsights.attentionDocs.length > 0) && (
+        <div className="grid grid-cols-1 @2xl/main:grid-cols-2 gap-4">
+          {/* Urgent Asset Obligations Alert Banner */}
+          {portfolioSummary.urgentObligations.length > 0 && (
+            <Card
+              className={cn(
+                'p-4 sm:p-5 bg-warning-soft shadow-none gap-3 min-w-0',
+                documentInsights.attentionDocs.length === 0 && '@2xl/main:col-span-2'
+              )}
+            >
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-5 h-5 text-warning-soft-foreground shrink-0" />
+                <h3 className="text-sm font-semibold text-amber-950 dark:text-amber-200">
+                  Upcoming fixed obligations ({portfolioSummary.urgentObligations.length} due)
+                </h3>
+              </div>
 
-          <div className="grid-fluid-fill gap-3 [--grid-min:16rem]">
-            {portfolioSummary.urgentObligations.map((item, idx) => (
-              <div
-                key={idx}
-                className="bg-card rounded-xl p-3.5 shadow-card flex items-center justify-between gap-3 min-w-0"
-              >
-                <div className="min-w-0 flex-1">
-                  <span className="text-xs font-bold text-foreground block truncate">
-                    {item.property.name}
-                  </span>
-                  <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400 font-semibold mt-0.5 truncate">
-                    <Clock className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">
-                      {item.type === 'amortization' ? 'Amortization' : 'Insurance'}:{' '}
-                      {item.label}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="text-right shrink-0">
-                  <span className="num text-sm font-bold text-foreground block whitespace-nowrap">
-                    {formatMoney(item.amount)}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    onClick={() => handleOpenTxModal(item.property.id, 'expense')}
-                    className="text-xs font-bold p-0 h-auto"
+              <div className="flex flex-col gap-2.5 min-w-0">
+                {portfolioSummary.urgentObligations.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-card rounded-xl p-3.5 shadow-card flex items-center justify-between gap-3 min-w-0"
                   >
-                    Pay / Log
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      {/* Document Renewal & Compliance Alerts Banner */}
-      {documentInsights.attentionDocs.length > 0 && (
-        <Card className="p-5 bg-warning-soft shadow-none gap-3 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <Clock className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0" />
-              <h4 className="text-sm font-semibold text-amber-950 dark:text-amber-200">
-                Document expirations and renewals ({documentInsights.attentionDocs.length} requiring attention)
-              </h4>
-            </div>
-            <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 shrink-0">
-              LTO OR/CR, insurance policies, LTFRB franchises
-            </span>
-          </div>
-
-          <div className="grid-fluid-fill gap-3 [--grid-min:16rem]">
-            {documentInsights.attentionDocs.map((item, idx) => (
-              <div
-                key={idx}
-                className="bg-card rounded-xl p-3.5 shadow-card flex items-center justify-between gap-3 min-w-0"
-              >
-                <div className="min-w-0 flex-1">
-                  <span className="text-xs font-bold text-foreground block truncate">
-                    {item.propertyName}
-                  </span>
-                  <p className="text-xs text-muted-foreground font-medium truncate mt-0.5">
-                    {item.document.title}
-                  </p>
-                  <div className="flex items-center gap-1.5 text-xs font-bold mt-1 flex-wrap">
-                    <Badge
-                      variant={
-                        item.status.isExpired
-                          ? 'destructive'
-                          : item.status.isExpiringSoon
-                          ? 'warning'
-                          : 'soft'
-                      }
-                    >
-                      {item.status.label}
-                    </Badge>
-                    {item.document.document_number && (
-                      <span className="text-xs text-muted-foreground font-mono">
-                        #{item.document.document_number}
+                    <div className="min-w-0 flex-1">
+                      <span className="text-sm font-semibold text-foreground block truncate">
+                        {item.property.name}
                       </span>
-                    )}
-                  </div>
-                </div>
+                      <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-semibold text-warning-soft-foreground max-w-full">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          {item.type === 'amortization' ? 'Amortization' : 'Insurance'}:{' '}
+                          {item.label}
+                        </span>
+                      </div>
+                    </div>
 
-                <Link
-                  href={`/dashboard/properties/${item.document.property_id}`}
-                  className="min-h-9 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold shrink-0 transition-colors"
-                >
-                  Manage
-                </Link>
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <span className="num text-sm font-bold text-foreground whitespace-nowrap">
+                        {formatMoney(item.amount)}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="soft"
+                        size="xs"
+                        onClick={() => handleOpenTxModal(item.property.id, 'expense')}
+                        className="rounded-full bg-primary/15 text-primary hover:bg-primary/25 font-semibold px-3 min-h-8"
+                      >
+                        Pay / Log
+                      </Button>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </Card>
+            </Card>
+          )}
+
+          {/* Document Renewal & Compliance Alerts Banner */}
+          {documentInsights.attentionDocs.length > 0 && (
+            <Card
+              className={cn(
+                'p-4 sm:p-5 bg-danger-soft shadow-none gap-3 min-w-0',
+                portfolioSummary.urgentObligations.length === 0 && '@2xl/main:col-span-2'
+              )}
+            >
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertCircle className="w-5 h-5 text-danger-soft-foreground shrink-0 mt-0.5" />
+                <h3 className="text-sm font-semibold text-danger-soft-foreground">
+                  Document expirations &amp; renewals ({documentInsights.attentionDocs.length} requiring attention)
+                </h3>
+              </div>
+
+              <div className="flex flex-col gap-2.5 min-w-0">
+                {documentInsights.attentionDocs.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-card rounded-xl p-3.5 shadow-card flex items-center justify-between gap-3 min-w-0"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <span className="text-sm font-semibold text-foreground block truncate">
+                        {item.propertyName}
+                      </span>
+                      <p className="text-xs text-muted-foreground font-medium truncate mt-0.5">
+                        {item.document.title}
+                      </p>
+                      <div className="flex items-center gap-1.5 text-xs font-semibold mt-1.5 flex-wrap">
+                        <Badge
+                          variant={
+                            item.status.isExpired
+                              ? 'destructive'
+                              : item.status.isExpiringSoon
+                              ? 'warning'
+                              : 'soft'
+                          }
+                        >
+                          {item.status.label}
+                        </Badge>
+                        {item.document.document_number && (
+                          <span className="text-xs text-muted-foreground font-mono">
+                            #{item.document.document_number}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <Button
+                      variant="soft"
+                      size="xs"
+                      nativeButton={false}
+                      render={<Link href={`/dashboard/properties/${item.document.property_id}`} />}
+                      className="rounded-full bg-primary/15 text-primary hover:bg-primary/25 font-semibold px-3.5 min-h-9 shrink-0"
+                    >
+                      Manage
+                    </Button>
+                  </div>
+                ))}
+              </div>
+
+              <p className="text-xs font-medium text-danger-soft-foreground/80">
+                LTO OR/CR, insurance policies, LTFRB franchises
+              </p>
+            </Card>
+          )}
+        </div>
       )}
 
       {/* Filter and Search Bar */}
-      <Card size="sm" className="flex-row flex-wrap items-center justify-between gap-3 p-3 min-w-0">
-        {/* Type tabs */}
-        <div className="flex items-center gap-1 p-1 bg-muted rounded-xl overflow-x-auto no-scrollbar max-w-full min-w-0">
-          <Button
-            type="button"
-            variant={selectedType === 'all' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => setSelectedType('all')}
-            className={`shrink-0 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap ${
-              selectedType === 'all' ? 'shadow-card' : 'text-muted-foreground'
-            }`}
-          >
-            All assets ({properties.length})
-          </Button>
-          <Button
-            type="button"
-            variant={selectedType === 'vehicle' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => setSelectedType('vehicle')}
-            className={`shrink-0 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap gap-1.5 ${
-              selectedType === 'vehicle' ? 'shadow-card' : 'text-muted-foreground'
-            }`}
-          >
-            <Car className="w-3.5 h-3.5" />
-            Vehicles ({properties.filter((p) => p.property_type === 'vehicle').length})
-          </Button>
-          <Button
-            type="button"
-            variant={selectedType === 'real_estate' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => setSelectedType('real_estate')}
-            className={`shrink-0 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap gap-1.5 ${
-              selectedType === 'real_estate' ? 'shadow-card' : 'text-muted-foreground'
-            }`}
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            Real estate (
-            {
-              properties.filter(
-                (p) =>
-                  p.property_type === 'real_estate' ||
-                  p.property_type === 'commercial' ||
-                  p.property_type === 'land'
-              ).length
+      <Card
+        size="sm"
+        className="flex flex-col @xl/main:flex-row @xl/main:items-center @xl/main:justify-between gap-2.5 @xl/main:gap-3 p-3 min-w-0"
+      >
+        {/* Mobile Type Dropdown (< @xl/main) */}
+        <div className="@xl/main:hidden w-full">
+          <Select
+            value={selectedType}
+            onValueChange={(value) =>
+              setSelectedType((value || 'all') as PropertyType | 'all')
             }
-            )
-          </Button>
+          >
+            <SelectTrigger
+              aria-label="Filter asset type"
+              className="w-full min-h-12 h-12 rounded-xl bg-muted px-3.5 text-base font-semibold"
+            >
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <ActiveTabIcon className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                <SelectValue className="truncate">
+                  {() => `${activeTabOption.label} (${activeTabOption.count})`}
+                </SelectValue>
+              </div>
+            </SelectTrigger>
+            <SelectContent>
+              {assetTypeTabs.map((tab) => {
+                const TabIcon = tab.icon;
+                return (
+                  <SelectItem key={tab.value} value={tab.value}>
+                    <span className="inline-flex items-center gap-2">
+                      <TabIcon className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                      <span>
+                        {tab.label} ({tab.count})
+                      </span>
+                    </span>
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Desktop Type Tabs (@xl/main+) */}
+        <div className="hidden @xl/main:flex items-center gap-1 p-1 bg-muted rounded-xl min-w-0">
+          {assetTypeTabs.map((tab) => {
+            const TabIcon = tab.icon;
+            const isSelected = selectedType === tab.value;
+            return (
+              <Button
+                key={tab.value}
+                type="button"
+                variant={isSelected ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setSelectedType(tab.value)}
+                className={cn(
+                  'shrink-0 rounded-lg text-sm font-semibold whitespace-nowrap gap-1.5',
+                  isSelected ? 'shadow-card' : 'text-muted-foreground'
+                )}
+              >
+                <TabIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                {tab.label} ({tab.count})
+              </Button>
+            );
+          })}
         </div>
 
         {/* Search */}
-        <div className="relative flex-1 basis-56 min-w-0 sm:max-w-xs">
+        <div className="relative w-full @xl/main:w-72 min-w-0">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
           <Input
             type="text"
             placeholder="Search assets, plate or title no."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-12 sm:h-10 text-base sm:text-sm rounded-xl"
+            className="pl-9 h-12 @xl/main:h-10 text-base @xl/main:text-sm rounded-xl"
           />
         </div>
       </Card>
@@ -653,38 +831,77 @@ export function PropertiesClient({
           )}
         </Card>
       ) : (
-        <div className="grid-fluid-fill gap-4 sm:gap-6 [--grid-min:19rem]">
+        <div className="grid-fluid-fill gap-4 sm:gap-6 [--grid-min:20.5rem]">
           {filteredProperties.map((property) => {
             const financials =
               propertyFinancialsMap.get(property.id) ??
-              calculatePropertyFinancials(property, transactions, liabilities);
+              calculatePropertyFinancials(property, effectiveTransactions, liabilities);
             const propDebt = propertyLiabilitiesMap.get(property.id) || 0;
             const propEquity = Math.max(0, Number(property.estimated_value || 0) - propDebt);
             const Icon = getAssetIcon(property.property_type);
+            const propDocs = documentInsights.docsByProp.get(property.id) || [];
+            const expiringCount = propDocs.filter((d) => {
+              if (!d.expiry_date) return false;
+              const st = calculateDocumentExpiryStatus(d.expiry_date, d.notify_before_days);
+              return st.isExpiringSoon || st.isExpired;
+            }).length;
+
+            const netCashFlow = financials?.netCashFlow ?? 0;
+            const monthlyAmort = Number(
+              financials?.monthlyAmortization ?? property.monthly_amortization ?? 0
+            );
+            const annualInsurance = Number(property.annual_insurance_amount || 0);
+            const expectedDaily = Number(property.expected_income_daily || 0);
+            const expectedMonthly = Number(property.expected_income_monthly || 0);
 
             return (
               <Card
                 key={property.id}
-                className="@container p-5 sm:p-6 min-w-0 justify-between gap-5"
+                className="@container p-4 sm:p-5 min-w-0 justify-between gap-4"
               >
-                {/* Header: Icon, Name, Identifier, Status */}
-                <div className="min-w-0">
-                  <div className="flex items-start justify-between gap-3 mb-3 min-w-0">
+                <div className="flex flex-col gap-4 min-w-0">
+                  {/* Header: Asset Icon, Title, Badges, Edit/Delete */}
+                  <div className="flex items-start justify-between gap-2.5 min-w-0">
                     <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className="size-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                        <Icon className="w-6 h-6" />
+                      <div className="size-11 sm:size-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        <Icon className="w-5 h-5 sm:w-6 sm:h-6" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <h3 className="text-base font-semibold leading-snug text-foreground whitespace-normal break-words">
+                        <h3 className="text-base sm:text-lg font-semibold leading-snug text-foreground whitespace-normal break-words">
                           {property.name}
                         </h3>
-                        <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                           <Badge variant="soft" className="text-xs font-medium capitalize shrink-0">
                             {property.property_type.replace('_', ' ')}
                           </Badge>
                           {property.identifier && (
-                            <Badge variant="outline" className="text-xs font-medium capitalize shrink-0">
+                            <Badge variant="outline" className="text-xs font-medium uppercase shrink-0">
                               {property.identifier}
+                            </Badge>
+                          )}
+                          {property.status && (
+                            <Badge
+                              variant={
+                                property.status === 'active'
+                                  ? 'success'
+                                  : property.status === 'maintenance'
+                                  ? 'warning'
+                                  : 'danger'
+                              }
+                              className="text-xs font-medium capitalize shrink-0"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={cn(
+                                  'size-1.5 rounded-full shrink-0',
+                                  property.status === 'active'
+                                    ? 'bg-success'
+                                    : property.status === 'maintenance'
+                                    ? 'bg-warning'
+                                    : 'bg-danger'
+                                )}
+                              />
+                              {property.status}
                             </Badge>
                           )}
                         </div>
@@ -693,239 +910,263 @@ export function PropertiesClient({
 
                     <div className="flex items-center gap-1 shrink-0">
                       <Button
+                        type="button"
                         variant="ghost"
-                        size="icon-xs"
+                        size="icon-sm"
                         onClick={() => {
                           setEditingProperty(property);
                           setIsAddPropertyModalOpen(true);
                         }}
                         className="text-muted-foreground hover:text-foreground"
                         title="Edit Property"
+                        aria-label={`Edit ${property.name}`}
                       >
                         <Edit2 className="w-4 h-4" />
                       </Button>
                       <Button
+                        type="button"
                         variant="ghost"
-                        size="icon-xs"
+                        size="icon-sm"
                         onClick={(e) => handleDeleteProperty(property, e)}
                         className="text-muted-foreground hover:text-destructive"
                         title="Delete Property"
+                        aria-label={`Delete ${property.name}`}
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
                     </div>
                   </div>
 
-                  {/* Valuation & Net Equity */}
-                  <div className="p-3.5 rounded-2xl bg-muted/60 mb-4 flex items-center justify-between gap-2 min-w-0">
-                    <div className="min-w-0">
-                      <span className="text-label text-muted-foreground block">
-                        Estimated valuation
-                      </span>
-                      <span className="num text-[length:min(var(--text-figure),11cqi)] font-bold leading-tight tracking-tight text-foreground block whitespace-nowrap">
-                        {formatMoney(property.estimated_value)}
+                  {/* Estimated Valuation Hero Well (Solid Tonal, No Gradient) */}
+                  <div className="rounded-2xl bg-muted/65 p-4 min-w-0">
+                    <span className="text-label text-muted-foreground block">
+                      Estimated valuation
+                    </span>
+                    <div
+                      className="num mt-1 font-bold leading-tight tracking-tight text-foreground whitespace-nowrap"
+                      style={{ fontSize: 'min(var(--text-figure), 10.5cqi)' }}
+                      title={formatMoney(property.estimated_value)}
+                    >
+                      {formatMoney(property.estimated_value)}
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <span className="num text-xs font-medium text-muted-foreground">
+                        Net Equity:{' '}
+                        <span className="font-semibold text-foreground">
+                          {formatMoney(propEquity)}
+                        </span>
                       </span>
                       {propDebt > 0 && (
-                        <span className="text-xs font-medium text-success block mt-0.5">
-                          Net Equity: {formatMoney(propEquity)} ({formatMoney(propDebt)} loan)
+                        <span className="num inline-flex items-center rounded-full bg-card px-2.5 py-0.5 text-xs font-medium text-muted-foreground shadow-xs">
+                          Loan: {formatMoney(propDebt)}
                         </span>
                       )}
                     </div>
-
-                    {property.status && (
-                      <Badge
-                        variant={
-                          property.status === 'active'
-                            ? 'success'
-                            : property.status === 'maintenance'
-                            ? 'warning'
-                            : 'soft'
-                        }
-                        className="text-xs font-medium capitalize shrink-0"
-                      >
-                        {property.status}
-                      </Badge>
-                    )}
                   </div>
 
-                  {/* Financial Flow: In vs Out vs Net */}
+                  {/* Transaction Summary */}
                   {financials && (
-                    <div className="grid grid-cols-1 @@xl/main:grid-cols-3 gap-2 @sm:text-center p-3 rounded-xl bg-muted/50 mb-4 min-w-0">
-                      <div className="min-w-0">
-                        <span className="text-label text-muted-foreground block">
-                          Income
-                        </span>
-                        <span className="num text-xs font-semibold text-success block break-words">
-                          +{formatMoney(financials.totalIncome)}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <span className="text-label text-muted-foreground block">
-                          Expense
-                        </span>
-                        <span className="num text-xs font-semibold text-danger block break-words">
-                          -{formatMoney(financials.totalExpense)}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <span className="text-label text-muted-foreground block">
-                          Net cash
-                        </span>
-                        <span
-                          className={`text-xs font-bold block ${
-                            financials.netCashFlow >= 0 ? 'text-success' : 'text-danger'
-                          }`}
+                    <div className="min-w-0">
+                      <span className="text-label text-muted-foreground block mb-2">
+                        Transaction summary
+                      </span>
+                      <div className="grid grid-cols-1 @[21rem]:grid-cols-3 gap-2.5 min-w-0">
+                        <div className="@[21rem]:col-span-2 rounded-xl bg-muted/50 p-3 grid grid-cols-2 gap-3 min-w-0">
+                          <div className="min-w-0">
+                            <span className="text-xs text-muted-foreground block">
+                              Income
+                            </span>
+                            <span className="num mt-0.5 inline-flex items-center gap-1 text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold text-success whitespace-nowrap">
+                              +{formatMoney(financials.totalIncome)}
+                              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            </span>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-xs text-muted-foreground block">
+                              Expense
+                            </span>
+                            <span className="num mt-0.5 inline-flex items-center gap-1 text-[clamp(0.75rem,3.6cqi,0.875rem)] font-bold text-foreground whitespace-nowrap">
+                              -{formatMoney(financials.totalExpense)}
+                              <ArrowDown className="w-3.5 h-3.5 text-danger shrink-0" aria-hidden="true" />
+                            </span>
+                          </div>
+                        </div>
+
+                        <div
+                          className={cn(
+                            'rounded-xl p-3 flex items-center justify-between @[21rem]:flex-col @[21rem]:items-start @[21rem]:justify-center min-w-0',
+                            netCashFlow >= 0 ? 'bg-success-soft' : 'bg-danger-soft'
+                          )}
                         >
-                          {formatMoney(financials.netCashFlow)}
-                        </span>
+                          <span className="text-xs text-muted-foreground block">
+                            Net cash
+                          </span>
+                          <span
+                            className={cn(
+                              'num @[21rem]:mt-0.5 text-[clamp(0.75rem,3.8cqi,0.875rem)] font-bold whitespace-nowrap',
+                              netCashFlow >= 0
+                                ? 'text-success-soft-foreground'
+                                : 'text-danger-soft-foreground'
+                            )}
+                          >
+                            {netCashFlow > 0 ? `+${formatMoney(netCashFlow)}` : formatMoney(netCashFlow)}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   )}
 
-                  {/* Commitments & Targets */}
-                  <div className="space-y-2 text-xs min-w-0">
-                    {/* Monthly Amortization */}
-                    {Number(financials?.monthlyAmortization ?? property.monthly_amortization ?? 0) > 0 && (
-                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-primary/5 min-w-0 gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <Receipt className="w-3.5 h-3.5 text-primary shrink-0" />
-                          <span className="text-muted-foreground shrink-0">Monthly amortization:</span>
-                          <span className="font-medium text-foreground">
-                            {formatMoney(financials?.monthlyAmortization ?? property.monthly_amortization)}
-                          </span>
-                          {financials?.computedFromLoans && (
-                            <Badge variant="soft" className="text-2xs px-1.5 py-0 font-semibold bg-primary/10 text-primary shrink-0">
-                              Auto ({financials.linkedLoanCount})
+                  {/* Schedule & Details */}
+                  <div className="min-w-0">
+                    <span className="text-label text-muted-foreground block mb-2">
+                      Schedule &amp; details
+                    </span>
+                    <div className="flex flex-col gap-2 text-xs sm:text-[13px] min-w-0">
+                      {monthlyAmort > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-0.5 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                            <Calendar className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                            <span className="text-muted-foreground">Monthly amortization:</span>
+                            <span className="num font-semibold text-foreground whitespace-nowrap">
+                              {formatMoney(monthlyAmort)}
+                            </span>
+                            {financials?.computedFromLoans && (
+                              <Badge
+                                variant="soft"
+                                className="text-2xs px-1.5 py-0 font-semibold bg-primary/10 text-primary shrink-0"
+                              >
+                                Auto ({financials.linkedLoanCount})
+                              </Badge>
+                            )}
+                          </div>
+                          {financials?.amortizationDue && (
+                            <Badge
+                              variant={
+                                financials.amortizationDue.urgency === 'critical'
+                                  ? 'destructive'
+                                  : financials.amortizationDue.urgency === 'warning'
+                                  ? 'warning'
+                                  : 'soft'
+                              }
+                              className="shrink-0"
+                            >
+                              {financials.amortizationDue.label}
                             </Badge>
                           )}
                         </div>
-                        {financials?.amortizationDue && (
-                          <Badge
-                            variant={
-                              financials.amortizationDue.urgency === 'critical'
-                                ? 'destructive'
-                                : financials.amortizationDue.urgency === 'warning'
-                                ? 'warning'
-                                : 'soft'
-                            }
-                            className="shrink-0"
-                          >
-                            {financials.amortizationDue.label}
-                          </Badge>
-                        )}
-                      </div>
-                    )}
+                      )}
 
-                    {/* Annual Insurance Renewal */}
-                    {Number(property.annual_insurance_amount || 0) > 0 && (
-                      <div className="flex items-center justify-between p-2.5 rounded-xl bg-muted/60 min-w-0 gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <ShieldCheck className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                          <span className="text-muted-foreground shrink-0">Yearly insurance:</span>
-                          <span className="font-medium text-foreground">{formatMoney(property.annual_insurance_amount)}</span>
-                        </div>
-                        {financials?.insuranceRenewal.daysRemaining !== null && (
-                          <Badge
-                            variant={
-                              financials.insuranceRenewal.urgency === 'critical'
-                                ? 'destructive'
-                                : financials.insuranceRenewal.urgency === 'warning'
-                                ? 'warning'
-                                : 'soft'
-                            }
-                            className="shrink-0"
-                          >
-                            {financials.insuranceRenewal.label}
-                          </Badge>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Daily Boundary or Expected Rental */}
-                    {Number(property.expected_income_daily || 0) > 0 && (
-                      <div className="flex items-center justify-between p-2 rounded-xl bg-success-soft text-xs min-w-0 gap-2">
-                        <span className="text-muted-foreground">Expected daily boundary:</span>
-                        <span className="font-medium text-success shrink-0">
-                          {formatMoney(property.expected_income_daily)} / day
-                        </span>
-                      </div>
-                    )}
-
-                    {Number(property.expected_income_monthly || 0) > 0 && (
-                      <div className="flex items-center justify-between p-2 rounded-xl bg-success-soft text-xs min-w-0 gap-2">
-                        <span className="text-muted-foreground">Expected monthly rent:</span>
-                        <span className="font-medium text-success shrink-0">
-                          {formatMoney(property.expected_income_monthly)} / mo
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Documents Vault Status */}
-                    {(() => {
-                      const propDocs = documentInsights.docsByProp.get(property.id) || [];
-                      const expiringCount = propDocs.filter((d) => {
-                        if (!d.expiry_date) return false;
-                        const st = calculateDocumentExpiryStatus(d.expiry_date, d.notify_before_days);
-                        return st.isExpiringSoon || st.isExpired;
-                      }).length;
-
-                      return (
-                        <div className="flex items-center justify-between p-2.5 rounded-xl bg-muted/60 text-xs min-w-0 gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <FileText className="w-3.5 h-3.5 text-primary shrink-0" />
-                            <span className="text-muted-foreground shrink-0">Documents:</span>
-                            <span className="font-medium text-foreground">
-                              {propDocs.length} {propDocs.length === 1 ? 'doc' : 'docs'}
+                      {annualInsurance > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-0.5 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <ShieldCheck className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                            <span className="text-muted-foreground">Yearly insurance:</span>
+                            <span className="num font-semibold text-foreground whitespace-nowrap">
+                              {formatMoney(annualInsurance)}
                             </span>
                           </div>
-                          {expiringCount > 0 ? (
-                            <Badge variant="warning" className="gap-1 shrink-0">
-                              <AlertCircle className="w-3 h-3" />
-                              {expiringCount} alert
+                          {financials?.insuranceRenewal.daysRemaining !== null && (
+                            <Badge
+                              variant={
+                                financials.insuranceRenewal.urgency === 'critical'
+                                  ? 'destructive'
+                                  : financials.insuranceRenewal.urgency === 'warning'
+                                  ? 'warning'
+                                  : 'soft'
+                              }
+                              className={cn(
+                                'shrink-0',
+                                financials.insuranceRenewal.urgency === 'normal' &&
+                                  'bg-primary/15 text-primary'
+                              )}
+                            >
+                              {financials.insuranceRenewal.label}
                             </Badge>
-                          ) : propDocs.length > 0 ? (
-                            <Badge variant="success" className="shrink-0">
-                              Compliant
-                            </Badge>
-                          ) : (
-                            <span className="text-xs text-muted-foreground shrink-0">None</span>
                           )}
                         </div>
-                      );
-                    })()}
+                      )}
+
+                      {expectedDaily > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-0.5 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Gauge className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                            <span className="text-muted-foreground">Expected daily boundary:</span>
+                          </div>
+                          <Badge variant="success" className="num font-semibold shrink-0">
+                            {formatMoney(expectedDaily)} / day
+                          </Badge>
+                        </div>
+                      )}
+
+                      {expectedMonthly > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-0.5 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Gauge className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                            <span className="text-muted-foreground">Expected monthly rent:</span>
+                          </div>
+                          <Badge variant="success" className="num font-semibold shrink-0">
+                            {formatMoney(expectedMonthly)} / mo
+                          </Badge>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-0.5 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                          <span className="text-muted-foreground">Documents:</span>
+                          <span className="num font-semibold text-foreground">
+                            {propDocs.length} {propDocs.length === 1 ? 'doc' : 'docs'}
+                          </span>
+                        </div>
+                        {expiringCount > 0 ? (
+                          <Badge variant="warning" className="gap-1 shrink-0">
+                            <AlertCircle className="w-3 h-3" />
+                            {expiringCount} alert
+                          </Badge>
+                        ) : propDocs.length > 0 ? (
+                          <Badge variant="success" className="shrink-0">
+                            Compliant
+                          </Badge>
+                        ) : (
+                          <Badge variant="soft" className="text-muted-foreground shrink-0">
+                            None
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
-                {/* Footer Actions */}
-                <div className="pt-4 flex flex-wrap items-center justify-between gap-2 min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="soft"
-                      onClick={() => handleOpenTxModal(property.id, 'income')}
-                      className="text-success font-semibold"
-                    >
-                      + Income
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="soft"
-                      onClick={() => handleOpenTxModal(property.id, 'expense')}
-                      className="text-danger font-semibold"
-                    >
-                      + Expense
-                    </Button>
-                  </div>
-
-                  <Link
-                    href={`/dashboard/properties/${property.id}`}
-                    className="flex items-center gap-1 text-xs font-bold text-primary group shrink-0"
+                {/* Mobile-First Footer Actions */}
+                <div className="pt-1 grid grid-cols-2 @[23rem]:flex @[23rem]:items-center gap-2 min-w-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleOpenTxModal(property.id, 'income')}
+                    className="min-h-12 @[23rem]:min-h-10 @[23rem]:flex-1 rounded-xl bg-success-soft text-success-soft-foreground hover:bg-success-soft/80 font-semibold text-xs sm:text-sm"
+                  >
+                    + Income
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleOpenTxModal(property.id, 'expense')}
+                    className="min-h-12 @[23rem]:min-h-10 @[23rem]:flex-1 rounded-xl bg-danger-soft text-danger-soft-foreground hover:bg-danger-soft/80 font-semibold text-xs sm:text-sm"
+                  >
+                    + Expense
+                  </Button>
+                  <Button
+                    variant="default"
+                    size="sm"
+                    nativeButton={false}
+                    render={<Link href={`/dashboard/properties/${property.id}`} />}
+                    className="col-span-2 @[23rem]:col-span-1 min-h-12 @[23rem]:min-h-10 @[23rem]:flex-[1.35] rounded-xl font-semibold text-xs sm:text-sm group"
                   >
                     Details &amp; Ledger
-                    <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                  </Link>
+                    <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                  </Button>
                 </div>
               </Card>
             );

@@ -862,6 +862,18 @@ describe('calculatePropertyFinancials() with loan records', () => {
     expect(fin.amortizationDue).not.toBeNull();
   });
 
+  it('includes asset-linked debt payment transfers in totalExpense and netCashFlow', () => {
+    const txsWithDebtPayment = [
+      ...sampleTransactions,
+      { property_id: 'prop-1', kind: 'transfer' as const, amount: 15000 },
+    ];
+    const fin = calculatePropertyFinancials(property, txsWithDebtPayment, []);
+    expect(fin.totalIncome).toBe(35000);
+    expect(fin.totalExpense).toBe(20000);
+    expect(fin.expenseCount).toBe(2);
+    expect(fin.netCashFlow).toBe(15000);
+  });
+
   it('automatically computes monthly loan amortization from single active liability', () => {
     const liabilities = [
       {

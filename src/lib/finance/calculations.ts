@@ -1245,7 +1245,7 @@ export function calculatePropertyFinancials(
     if (t.kind === 'income') {
       totalIncome += amt;
       incomeCount++;
-    } else if (t.kind === 'expense') {
+    } else if (t.kind === 'expense' || t.kind === 'transfer') {
       totalExpense += amt;
       expenseCount++;
     }

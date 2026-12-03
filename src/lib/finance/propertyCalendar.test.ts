@@ -9,9 +9,12 @@ import {
   areDatesContiguous,
   parseSingleAmountDates,
   buildCalendarSpanLayout,
+  buildLiabilityInstallmentNoteTag,
+  buildPaidInstallmentTxPayloads,
+  deriveMissingPaidInstallmentTransactions,
   type CalendarLedgerItem,
 } from './propertyCalendar';
-import type { PropertyCalendarEvent } from '@/types';
+import type { Liability, PropertyCalendarEvent, Transaction } from '@/types';
 
 describe('propertyCalendar pure helpers', () => {
   describe('getMonthCalendarGrid (Sunday-Saturday)', () => {
@@ -146,6 +149,25 @@ describe('propertyCalendar pure helpers', () => {
       expect(summary.byDate['2026-12-02'].incomeTotal).toBe(1200);
       expect(summary.byDate['2026-12-02'].expenseTotal).toBe(2500.5);
       expect(summary.byDate['2026-12-02'].events).toHaveLength(1);
+    });
+
+    it('includes asset-connected debt payment transfers in totalSpent and day expenseTotal', () => {
+      const itemsWithTransfer: CalendarLedgerItem[] = [
+        ...sampleItems,
+        {
+          id: '5',
+          kind: 'transfer',
+          title: 'Payment for Car Loan (Principal)',
+          amount: 32950,
+          occurredOn: '2026-12-03',
+          paymentMethod: 'bank_transfer',
+        },
+      ];
+      const summary = aggregatePropertyMonthLedger(itemsWithTransfer, sampleEvents, '2026-12');
+      expect(summary.totalSpent).toBe(35450.5);
+      expect(summary.expenseCount).toBe(2);
+      expect(summary.netCashFlow).toBe(-33050.5);
+      expect(summary.byDate['2026-12-03'].expenseTotal).toBe(32950);
     });
 
     it('filters list items accurately by month or all', () => {
@@ -323,6 +345,114 @@ describe('propertyCalendar pure helpers', () => {
       expect(layout.nonContiguousByDate['2026-12-15']).toHaveLength(1);
       expect(layout.nonContiguousByDate['2026-12-13']).toBeUndefined();
       expect(layout.connectedItemIdsByDate['2026-12-08']?.has('span-1')).toBe(true);
+    });
+  });
+
+  describe('amortization schedule sync across all liability types', () => {
+    const baseLiability: Liability = {
+      id: 'lib-mortgage-1',
+      website_id: 'w1',
+      user_id: 'u1',
+      name: 'BDO Housing Mortgage',
+      lender_name: 'BDO',
+      liability_type: 'mortgage',
+      original_principal: 1200000,
+      current_principal_balance: 1180000,
+      interest_rate_type: 'annual',
+      interest_rate: 6,
+      annual_interest_rate: 6,
+      term_months: 12,
+      monthly_payment: 103279.72,
+      due_day: 15,
+      start_date: '2026-09-01',
+      property_id: 'prop-condo',
+      status: 'active',
+      paid_installment_numbers: [1, 2],
+      created_at: '2026-09-01T00:00:00Z',
+      updated_at: '2026-09-01T00:00:00Z',
+    };
+
+    const cardInstallmentLiability: Liability = {
+      ...baseLiability,
+      id: 'lib-card-1',
+      name: 'Solar Inverter Installment',
+      liability_type: 'credit_card_installment',
+      original_principal: 60000,
+      current_principal_balance: 55000,
+      interest_rate_type: 'monthly_addon',
+      interest_rate: 0,
+      annual_interest_rate: 0,
+      term_months: 12,
+      monthly_payment: 5000,
+      paid_installment_numbers: [1],
+    };
+
+    it('builds principal & interest payloads for any asset-linked liability type', () => {
+      const mortgagePayloads = buildPaidInstallmentTxPayloads(baseLiability);
+      expect(mortgagePayloads).toHaveLength(4); // 2 installments x (principal + interest)
+      expect(mortgagePayloads[0]).toMatchObject({
+        installmentNumber: 1,
+        property_id: 'prop-condo',
+        kind: 'transfer',
+        credit_card_id: null,
+      });
+      expect(mortgagePayloads[1]).toMatchObject({
+        installmentNumber: 1,
+        property_id: 'prop-condo',
+        kind: 'expense',
+        credit_card_id: null,
+      });
+
+      const zeroPercentCardPayloads = buildPaidInstallmentTxPayloads(cardInstallmentLiability);
+      expect(zeroPercentCardPayloads).toHaveLength(1);
+      expect(zeroPercentCardPayloads[0]).toMatchObject({
+        installmentNumber: 1,
+        amount: 5000,
+        kind: 'transfer',
+        note: 'Solar Inverter Installment — Installment #1',
+      });
+    });
+
+    it('derives missing paid installments without duplicating persisted bili_transactions rows', () => {
+      const persistedTag = buildLiabilityInstallmentNoteTag('BDO Housing Mortgage', 1);
+      const existingTxs: Transaction[] = [
+        {
+          id: 'tx-persisted-1',
+          website_id: 'w1',
+          user_id: 'u1',
+          kind: 'transfer',
+          amount: 97279.72,
+          payment_method: 'cash',
+          property_id: 'prop-condo',
+          occurred_on: '2026-10-15',
+          note: `${persistedTag} (Principal)`,
+          created_at: '2026-10-15T00:00:00Z',
+        },
+      ];
+
+      const unlinkedLiability: Liability = {
+        ...baseLiability,
+        id: 'lib-unlinked',
+        property_id: null,
+      };
+
+      const derived = deriveMissingPaidInstallmentTransactions(
+        [baseLiability, cardInstallmentLiability, unlinkedLiability],
+        existingTxs
+      );
+
+      // Installment #1 of BDO Housing Mortgage is skipped (already persisted),
+      // Installment #2 of BDO Housing Mortgage (principal + interest) + Installment #1 of Solar Inverter are derived
+      expect(derived.some((t) => (t.note || '').startsWith(persistedTag))).toBe(false);
+      expect(
+        derived.some((t) =>
+          (t.note || '').startsWith('BDO Housing Mortgage — Installment #2')
+        )
+      ).toBe(true);
+      expect(
+        derived.some((t) => t.note === 'Solar Inverter Installment — Installment #1')
+      ).toBe(true);
+      expect(derived.some((t) => t.id.includes('lib-unlinked'))).toBe(false);
     });
   });
 });

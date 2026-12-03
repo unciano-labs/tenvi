@@ -1,5 +1,6 @@
 import React from 'react';
 import { LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface StatCardProps {
   label: string;
@@ -48,7 +49,10 @@ export function StatCard({
   return (
     <div
       data-tour={dataTour}
-      className={`@container flex min-w-0 flex-col bg-card text-card-foreground rounded-2xl p-5 shadow-card ${className}`}
+      className={cn(
+        '@container flex min-w-0 flex-col bg-card text-card-foreground rounded-2xl p-5 shadow-card',
+        className
+      )}
     >
       <div className="flex items-start justify-between gap-3 mb-4">
         <span className="min-w-0 text-label text-muted-foreground">
