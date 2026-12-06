@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { deleteTransactionAction, fetchMoreTransactionsAction } from '@/app/actions/transactions';
 import { toast } from 'sonner';
@@ -13,6 +13,7 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   ArrowLeftRight,
+  Car,
   HandCoins,
   PiggyBank,
   CreditCard as CardIcon,
@@ -26,7 +27,7 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { formatMoney, formatDate } from '@/lib/finance/calculations';
+import { formatMoney, formatDate, getTodayManilaString } from '@/lib/finance/calculations';
 import { Category, CreditCard, SavingsAccount, Transaction } from '@/types';
 import { confirmModal } from '@/components/ui/GlobalDialog';
 
@@ -44,6 +45,9 @@ export function TransactionsClient({
   savingsAccounts = [],
 }: TransactionsClientProps) {
   const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
+  useEffect(() => {
+    setTransactions(initialTransactions);
+  }, [initialTransactions]);
   const [hasMoreServer, setHasMoreServer] = useState<boolean>(initialTransactions.length >= 50);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -53,13 +57,8 @@ export function TransactionsClient({
   const [searchTerm, setSearchTerm] = useState('');
   const [visibleCount, setVisibleCount] = useState<number>(20);
 
-  // Current date (YYYY-MM-DD)
-  const now = new Date();
-  const todayISO = new Intl.DateTimeFormat('en-CA', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
+  // Current date in Asia/Manila (YYYY-MM-DD)
+  const todayISO = getTodayManilaString();
 
   // Filtered transactions:
   // 1. Strictly exclude future dates (occurred_on <= todayISO)
@@ -292,7 +291,7 @@ export function TransactionsClient({
           <ul key={`${kindFilter}|${selectedCategory}`} className="flex flex-col gap-2">
             {visibleRows.map((t, index) => {
               const hasBottomBadges = Boolean(
-                t.loan_id || t.credit_card || t.savings || t.transfer_to_savings
+                t.loan_id || t.credit_card || t.savings || t.transfer_to_savings || t.property
               );
               const title =
                 t.kind === 'transfer'
@@ -387,6 +386,17 @@ export function TransactionsClient({
                           >
                             <PiggyBank className="size-3.5 shrink-0" />
                             <span className="truncate">To: {t.transfer_to_savings.name} →</span>
+                          </Link>
+                        )}
+
+                        {t.property && (
+                          <Link
+                            href={`/dashboard/properties/${t.property.id}`}
+                            className="inline-flex max-w-full items-center gap-1 rounded-full bg-lightprimary px-2.5 py-1 text-xs font-medium text-primary transition-colors duration-(--motion-fast) hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring outline-none"
+                            title="Traceable: View Asset Ledger"
+                          >
+                            <Car className="size-3.5 shrink-0" />
+                            <span className="truncate">Asset: {t.property.name} →</span>
                           </Link>
                         )}
                       </div>

@@ -9,6 +9,8 @@ import {
   Maximize2,
   Minimize2,
   Trash2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { TenviIcon } from '@/components/ui/TenviIcon';
 import { Button } from '@/components/ui/button';
@@ -22,7 +24,9 @@ import {
 
 interface ChatHeaderProps {
   isExpanded: boolean;
+  isSoundMuted?: boolean;
   onToggleExpand: () => void;
+  onToggleSound?: () => void;
   onNewChat: () => void;
   onMinimize: () => void;
   onClose: () => void;
@@ -30,20 +34,22 @@ interface ChatHeaderProps {
 
 export function ChatHeader({
   isExpanded,
+  isSoundMuted = false,
   onToggleExpand,
+  onToggleSound,
   onNewChat,
   onMinimize,
   onClose,
 }: ChatHeaderProps) {
   return (
-    <header className="sticky top-0 z-20 px-4 py-3 bg-card/85 dark:bg-card/90 backdrop-blur-md border-b border-border/40 text-foreground flex items-center justify-between shrink-0 select-none">
+    <header className="sticky top-0 z-20 px-4 py-3.5 bg-card/95 backdrop-blur-md shadow-xs text-foreground flex items-center justify-between shrink-0 select-none">
       {/* Brand & Assistant identity */}
       <div className="flex items-center gap-3 min-w-0">
         <div className="relative shrink-0 flex items-center justify-center">
-          <TenviIcon variant="solid" className="w-8 h-8 rounded-xl shadow-xs" />
+          <TenviIcon variant="solid" className="w-9 h-9 rounded-xl shadow-xs" />
           {/* Subtle live status dot */}
           <span
-            className="absolute -bottom-0.5 -right-0.5 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-background"
+            className="absolute -bottom-0.5 -right-0.5 flex h-3 w-3 items-center justify-center rounded-full bg-background"
             aria-hidden="true"
           >
             <span className="h-2 w-2 rounded-full bg-emerald-500" />
@@ -52,23 +58,23 @@ export function ChatHeader({
 
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <h2 className="text-sm font-bold tracking-tight text-foreground truncate">
+            <h2 className="text-base font-bold tracking-tight text-foreground truncate">
               Tenvi AI
             </h2>
           </div>
-          <p className="text-[11px] text-muted-foreground font-medium truncate">
+          <p className="text-xs text-muted-foreground font-medium truncate">
             Financial Assistant
           </p>
         </div>
       </div>
 
       {/* Header Actions */}
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         {/* Visible Action 1: New Chat */}
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon-sm"
           onClick={onNewChat}
           title="Start a new chat"
           aria-label="Start a new chat"
@@ -84,7 +90,7 @@ export function ChatHeader({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-xs"
+                size="icon-sm"
                 title="More options"
                 aria-label="More options"
                 className="rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer transition-colors"
@@ -93,19 +99,19 @@ export function ChatHeader({
           >
             <MoreHorizontal className="w-4 h-4" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48 p-1 rounded-2xl shadow-lift">
+          <DropdownMenuContent align="end" className="w-52 p-1.5 rounded-2xl shadow-lift">
             <DropdownMenuItem
               onClick={onToggleExpand}
-              className="gap-2 text-xs font-semibold cursor-pointer rounded-xl hidden md:flex"
+              className="gap-2.5 px-3 py-2 text-[13px] font-semibold cursor-pointer rounded-xl hidden md:flex"
             >
               {isExpanded ? (
                 <>
-                  <Minimize2 className="w-3.5 h-3.5 text-muted-foreground" />
+                  <Minimize2 className="w-4 h-4 text-muted-foreground" />
                   <span>Restore Standard Size</span>
                 </>
               ) : (
                 <>
-                  <Maximize2 className="w-3.5 h-3.5 text-muted-foreground" />
+                  <Maximize2 className="w-4 h-4 text-muted-foreground" />
                   <span>Expand to Side Panel</span>
                 </>
               )}
@@ -113,19 +119,38 @@ export function ChatHeader({
 
             <DropdownMenuItem
               onClick={onMinimize}
-              className="gap-2 text-xs font-semibold cursor-pointer rounded-xl hidden md:flex"
+              className="gap-2.5 px-3 py-2 text-[13px] font-semibold cursor-pointer rounded-xl hidden md:flex"
             >
-              <Minus className="w-3.5 h-3.5 text-muted-foreground" />
+              <Minus className="w-4 h-4 text-muted-foreground" />
               <span>Minimize Window</span>
             </DropdownMenuItem>
 
-            <DropdownMenuSeparator className="hidden md:block my-1" />
+            {onToggleSound && (
+              <DropdownMenuItem
+                onClick={onToggleSound}
+                className="gap-2.5 px-3 py-2 text-[13px] font-semibold cursor-pointer rounded-xl"
+              >
+                {isSoundMuted ? (
+                  <>
+                    <VolumeX className="w-4 h-4 text-muted-foreground" />
+                    <span>Unmute Send Sound</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-4 h-4 text-muted-foreground" />
+                    <span>Mute Send Sound</span>
+                  </>
+                )}
+              </DropdownMenuItem>
+            )}
+
+            <DropdownMenuSeparator className="my-1" />
 
             <DropdownMenuItem
               onClick={onNewChat}
-              className="gap-2 text-xs font-semibold cursor-pointer rounded-xl text-rose-600 dark:text-rose-400 focus:text-rose-600"
+              className="gap-2.5 px-3 py-2 text-[13px] font-semibold cursor-pointer rounded-xl text-rose-600 dark:text-rose-400 focus:text-rose-600"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-4 h-4" />
               <span>Clear Session & History</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -135,7 +160,7 @@ export function ChatHeader({
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon-sm"
           onClick={onClose}
           title="Close chat assistant"
           aria-label="Close chat assistant"

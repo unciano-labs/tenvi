@@ -1,0 +1,1121 @@
+<!doctype html>
+<html lang="en">
+<!-- Built following Bang Motion architecture: deterministic GSAP timeline, 1920x1080 camera rig, zero slide sections -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tenvi AI — Financial Intelligence Opener</title>
+<!--
+  ===== STYLE BRIEF (Locked before build) =====
+  Product + Mood      : Tenvi AI — Calm, Precise, Effortless
+  Concept (Chosen #19): Tur produk berselang klaim (Product Tour Alternating with Claims)
+  Fingerprint         : tur produk berselang klaim · 9 babak · kapsul composer + gelombang suara / kartu transaksi & ledger Limo Green / dropzone struk & PhotoReviewCard / medan klaim slate / belahan panel UI + donut pengeluaran SVG / kartu rekomendasi BDO Titanium terangkat / morf ke TenviIcon resmi + Tenvi AI · close-up kapsul composer pull-back · morf kartu ke TenviIcon resmi + Tenvi AI
+  Brand Palette       : #1E293B (TenviIcon squircle slate), #F8F9FA (pearl light surface), #10B981 (growth ledger emerald), #2563EB (float blue), #D97706 (cutoff warning amber), #B91C1C (outflow red)
+  Typography          : Fraunces (display claims, weight 500–600) / Inter (authentic Tenvi UI, weight 500–700, tabular-nums)
+  Background Language : Editorial Pearl (#F8F9FA) <-> Deep Slate Horizon (#090E17 -> #1E293B), UI-triggered
+  Signature Motion    : Borderless card elevation & spring-soft settle + camera camTo tracking + deterministic SVG drawing
+  Background Motion   : Slow drifting tonal radial blobs + breathing dot grid + deterministic 12fps fine grain tile
+  =============================================
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<style>
+:root{
+  --slate-950:#090E17;
+  --slate-900:#111827;
+  --slate-800:#1E293B;
+  --slate-700:#334155;
+  --slate-500:#64748B;
+  --slate-200:#E2E8F0;
+  --pearl:#F8F9FA;
+  --pearl-subtle:#F1F3F6;
+  --emerald:#10B981;
+  --emerald-deep:#059669;
+  --emerald-soft:#ECFDF5;
+  --blue:#2563EB;
+  --blue-soft:#EFF6FF;
+  --amber:#D97706;
+  --amber-soft:#FFFBEB;
+  --crimson:#B91C1C;
+  --crimson-soft:#FEF2F2;
+  --shadow-card:0 12px 32px -6px rgba(15,23,42,.08),0 4px 12px -2px rgba(15,23,42,.04);
+  --shadow-lift:0 28px 64px -14px rgba(15,23,42,.15),0 10px 24px -6px rgba(15,23,42,.06);
+  --shadow-dark-card:0 36px 80px -16px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.08);
+  --font-display:"Fraunces",Georgia,serif;
+  --font-ui:"Inter",-apple-system,BlinkMacSystemFont,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:#070B12;overflow:hidden;
+  font-family:var(--font-ui);color:var(--slate-800);
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+#filters{position:fixed;width:0;height:0;opacity:0;pointer-events:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* Fixed 1920x1080 architectural stage scaled evenly to viewport */
+#stage{position:fixed;left:50%;top:50%;width:1920px;height:1080px;
+  transform:translate(-50%,-50%) scale(1);overflow:hidden;background:var(--pearl)}
+#world{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
+
+/* ── Layered moving backgrounds (overscanned to protect against pan/zoom edges) ── */
+.bg-layer{position:absolute;inset:-80px;pointer-events:none}
+#bg-light{background:linear-gradient(158deg,#FAFBFC 0%,#F4F7FA 55%,#EBF1F6 100%)}
+#bg-dots{position:absolute;inset:-80px;
+  background-image:radial-gradient(circle,rgba(30,41,59,.085) 1.6px,transparent 1.6px);
+  background-size:44px 44px;transform-origin:50% 50%}
+.blob{position:absolute;border-radius:50%;filter:blur(72px);pointer-events:none}
+.blob-em{width:960px;height:960px;left:-140px;top:-200px;
+  background:radial-gradient(circle,rgba(16,185,129,.16) 0%,transparent 70%)}
+.blob-bl{width:1020px;height:1020px;right:-160px;bottom:-220px;
+  background:radial-gradient(circle,rgba(37,99,235,.12) 0%,transparent 70%)}
+.blob-am{width:760px;height:760px;left:560px;bottom:-280px;
+  background:radial-gradient(circle,rgba(217,119,6,.08) 0%,transparent 72%)}
+
+/* Dark Slate Horizon curtain (clipped & moved ONLY by visible UI triggers) */
+#bg-slate{background:
+  radial-gradient(76% 48% at 50% 106%,rgba(16,185,129,.24),rgba(16,185,129,.07) 46%,transparent 72%),
+  radial-gradient(58% 42% at 20% 18%,rgba(37,99,235,.13),transparent 70%),
+  linear-gradient(174deg,var(--slate-950) 0%,var(--slate-900) 54%,var(--slate-800) 100%);
+  clip-path:inset(100% 0% 0% 0%);opacity:1}
+#slate-orb{position:absolute;width:820px;height:820px;left:550px;top:140px;border-radius:50%;
+  background:radial-gradient(circle,rgba(16,185,129,.14) 0%,transparent 68%);filter:blur(60px)}
+
+/* Split Pearl curtain for Scene 5 UI reveal */
+#split-pearl{position:absolute;inset:-80px;pointer-events:none;
+  background:linear-gradient(158deg,#FAFBFC 0%,#F4F7FA 55%,#EBF1F6 100%);
+  clip-path:inset(0% 100% 0% 0%)}
+
+#dom{position:absolute;inset:0;perspective:1400px}
+
+/* All animated beats start invisible via CSS (no high-specificity opacity overrides) */
+.beat{position:absolute;inset:0;opacity:0;visibility:hidden;pointer-events:none}
+.anim-node{opacity:0}
+.ch{display:inline-block;will-change:transform,opacity,filter;opacity:0}
+.wd{display:inline-block;white-space:nowrap}
+.hl-t{position:relative;display:inline-block;opacity:0}
+
+/* Display typography (Fraunces, calm authority, zero auto periods, no blur glow on letters) */
+.claim{font-family:var(--font-display);font-weight:500;letter-spacing:-.024em;line-height:1.08;
+  color:#F8FAFC;text-shadow:0 8px 34px rgba(0,0,0,.46);white-space:nowrap}
+.claim .em{color:var(--emerald);font-weight:600}
+.claim.lg{font-size:128px}
+.claim.md{font-size:118px}
+.claim.sm{font-size:90px}
+
+/* ── Scene 1: Floating Composer Capsule ── */
+#b1-wrap{position:absolute;left:50%;top:50%;width:1040px;transform:translate(-50%,-50%)}
+.composer-pill{width:1040px;background:#FFFFFF;border-radius:36px;padding:28px 32px;
+  box-shadow:var(--shadow-lift);display:flex;flex-direction:column;gap:22px}
+.voice-banner{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;
+  border-radius:22px;background:rgba(16,185,129,.09);color:var(--emerald-deep)}
+.voice-left{display:flex;align-items:center;gap:16px;font-size:24px;font-weight:600}
+.live-dot{width:16px;height:16px;border-radius:50%;background:var(--emerald);position:relative;flex-shrink:0}
+.live-ring{position:absolute;inset:-6px;border-radius:50%;background:rgba(16,185,129,.35)}
+.wave-bars{display:flex;align-items:center;gap:6px;height:36px}
+.wave-bars i{display:block;width:6px;height:12px;border-radius:99px;background:var(--emerald)}
+.composer-row{display:flex;align-items:center;gap:22px;padding:8px 6px 4px}
+.composer-text{flex:1;font-size:34px;font-weight:600;color:var(--slate-800);letter-spacing:-.015em;
+  min-height:48px;display:flex;align-items:center}
+.caret{display:inline-block;width:3px;height:38px;background:var(--emerald);border-radius:2px;margin-left:4px}
+.composer-actions{display:flex;align-items:center;gap:14px}
+.icon-btn{width:64px;height:64px;border-radius:20px;background:var(--pearl-subtle);
+  display:flex;align-items:center;justify-content:center;color:var(--slate-500)}
+.send-btn{width:68px;height:68px;border-radius:22px;background:var(--slate-800);color:#FFFFFF;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px -4px rgba(30,41,59,.35)}
+
+/* Animated pointer cursor (SVG arrow) */
+#cursor{position:absolute;left:0;top:0;width:48px;height:48px;z-index:35;opacity:0;
+  filter:drop-shadow(0 8px 14px rgba(15,23,42,.28));pointer-events:none}
+
+/* ── Scene 2: Asset Ledger Wiring ── */
+#b2-left{position:absolute;left:130px;top:210px;width:730px;display:flex;flex-direction:column;gap:28px}
+.user-bubble{align-self:flex-end;background:var(--slate-800);color:#FFFFFF;padding:24px 32px;
+  border-radius:28px 28px 8px 28px;font-size:28px;font-weight:500;line-height:1.35;
+  box-shadow:var(--shadow-card);max-width:660px}
+.tx-card{background:#FFFFFF;border-radius:32px;padding:34px;box-shadow:var(--shadow-lift);
+  display:flex;flex-direction:column;gap:24px}
+.tx-top{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.tx-badge{display:inline-flex;align-items:center;gap:10px;padding:10px 18px;border-radius:999px;
+  background:var(--emerald-soft);color:var(--emerald-deep);font-size:21px;font-weight:700}
+.tx-amount{font-size:52px;font-weight:800;color:var(--emerald-deep);letter-spacing:-.025em}
+.tx-meta{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.meta-well{background:var(--pearl-subtle);border-radius:20px;padding:18px 22px}
+.meta-lbl{font-size:19px;font-weight:600;color:var(--slate-500);margin-bottom:4px}
+.meta-val{font-size:24px;font-weight:700;color:var(--slate-800)}
+
+#b2-connector{position:absolute;left:820px;top:380px;width:230px;height:300px;pointer-events:none;z-index:5}
+#wire-path{stroke:var(--emerald);stroke-width:5;stroke-linecap:round;fill:none;
+  stroke-dasharray:420;stroke-dashoffset:420}
+#wire-dot{fill:var(--emerald)}
+
+#b2-right{position:absolute;left:1030px;top:195px;width:760px}
+.asset-card{background:#FFFFFF;border-radius:34px;padding:38px;box-shadow:var(--shadow-lift);
+  display:flex;flex-direction:column;gap:28px}
+.asset-head{display:flex;align-items:center;justify-content:space-between}
+.asset-id{display:flex;align-items:center;gap:18px}
+.asset-avatar{width:68px;height:68px;border-radius:22px;background:var(--emerald-soft);
+  color:var(--emerald-deep);display:flex;align-items:center;justify-content:center}
+.asset-name{font-size:32px;font-weight:700;color:var(--slate-800)}
+.asset-sub{font-size:21px;font-weight:500;color:var(--slate-500)}
+.yield-box{background:var(--pearl-subtle);border-radius:24px;padding:24px 28px;
+  display:flex;align-items:baseline;justify-content:space-between}
+.yield-lbl{font-size:22px;font-weight:600;color:var(--slate-500)}
+.yield-val{font-size:48px;font-weight:800;color:var(--slate-800);letter-spacing:-.025em;min-width:8ch;text-align:right}
+.cal-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.cal-day{background:var(--pearl-subtle);border-radius:20px;padding:16px 14px;text-align:center}
+.cal-day.active{background:var(--slate-800);color:#FFFFFF;box-shadow:var(--shadow-card)}
+.cal-d{font-size:19px;font-weight:600;opacity:.7;margin-bottom:6px}
+.cal-v{font-size:23px;font-weight:700}
+.cal-day.active .cal-v{color:#34D399}
+
+/* ── Scene 3: Receipt & Statement OCR ── */
+#b3-panel{position:absolute;left:340px;top:155px;width:1240px;background:#FFFFFF;border-radius:38px;
+  padding:42px;box-shadow:var(--shadow-lift);display:grid;grid-template-columns:410px 1fr;gap:38px}
+.drop-zone{background:var(--pearl-subtle);border-radius:28px;padding:28px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:20px;position:relative;overflow:hidden;min-height:600px}
+.receipt-sheet{width:310px;background:#FFFFFF;border-radius:22px;padding:26px 24px;box-shadow:var(--shadow-card);
+  display:flex;flex-direction:column;gap:14px;position:relative}
+.rcp-hdr{font-size:22px;font-weight:700;color:var(--slate-800);display:flex;justify-content:space-between;align-items:center}
+.rcp-line{height:14px;border-radius:99px;background:var(--pearl-subtle)}
+.rcp-row{display:flex;justify-content:space-between;font-size:20px;font-weight:600;color:var(--slate-500)}
+.scan-beam{position:absolute;left:16px;right:16px;height:6px;border-radius:99px;top:24px;
+  background:linear-gradient(90deg,transparent,var(--emerald),transparent);
+  box-shadow:0 4px 18px rgba(16,185,129,.75)}
+.ocr-col{display:flex;flex-direction:column;justify-content:space-between;gap:22px}
+.ocr-hdr{display:flex;align-items:center;justify-content:space-between}
+.ocr-title{font-size:32px;font-weight:700;color:var(--slate-800)}
+.dedup-chip{background:var(--emerald-soft);color:var(--emerald-deep);padding:10px 18px;border-radius:999px;
+  font-size:21px;font-weight:700}
+.ocr-list{display:flex;flex-direction:column;gap:16px}
+.ocr-item{background:var(--pearl-subtle);border-radius:22px;padding:20px 24px;
+  display:flex;align-items:center;justify-content:space-between}
+.ocr-item-left{display:flex;align-items:center;gap:16px}
+.ocr-tag{padding:8px 16px;border-radius:12px;font-size:20px;font-weight:700}
+.tag-food{background:var(--amber-soft);color:var(--amber)}
+.tag-fuel{background:var(--blue-soft);color:var(--blue)}
+.tag-util{background:var(--crimson-soft);color:var(--crimson)}
+.ocr-name{font-size:25px;font-weight:600;color:var(--slate-800)}
+.ocr-amt{font-size:28px;font-weight:800;color:var(--slate-800)}
+.ocr-cta{align-self:flex-end;background:var(--slate-800);color:#FFFFFF;padding:20px 36px;border-radius:20px;
+  font-size:24px;font-weight:700;display:inline-flex;align-items:center;gap:12px;box-shadow:var(--shadow-card)}
+
+/* ── Scene 4: Claim Beat 1 ── */
+#b4-claim{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
+
+/* ── Scene 5: Monthly & Date RAG Analytics ── */
+#b5-wrap{position:absolute;left:280px;top:145px;width:1360px;display:flex;flex-direction:column;gap:26px}
+.rag-top{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.rag-query{background:var(--slate-800);color:#FFFFFF;padding:22px 32px;border-radius:26px;
+  font-size:29px;font-weight:600;box-shadow:var(--shadow-card)}
+.rag-pill{background:#FFFFFF;padding:16px 26px;border-radius:999px;font-size:22px;font-weight:700;
+  color:var(--emerald-deep);box-shadow:var(--shadow-card);display:inline-flex;align-items:center;gap:12px}
+.rag-grid{display:grid;grid-template-columns:635px 1fr;gap:28px}
+.donut-card{background:#FFFFFF;border-radius:36px;padding:36px;box-shadow:var(--shadow-lift);
+  display:flex;flex-direction:column;gap:26px}
+.donut-title{font-size:28px;font-weight:700;color:var(--slate-800)}
+.donut-body{display:flex;align-items:center;gap:28px}
+.donut-svg{width:232px;height:232px;flex-shrink:0;transform:rotate(-90deg)}
+.donut-arc{fill:none;stroke-width:16;stroke-linecap:round}
+.donut-legend{flex:1;display:flex;flex-direction:column;gap:16px;min-width:0}
+.leg-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:20px;font-weight:600;white-space:nowrap}
+.leg-left{display:flex;align-items:center;gap:12px;color:var(--slate-800)}
+.leg-sw{width:14px;height:14px;border-radius:50%;flex-shrink:0}
+.stats-col{display:flex;flex-direction:column;gap:22px}
+.stat-card{background:#FFFFFF;border-radius:30px;padding:28px 34px;box-shadow:var(--shadow-lift);
+  display:flex;align-items:center;justify-content:space-between}
+.stat-lbl{font-size:23px;font-weight:600;color:var(--slate-500);margin-bottom:6px}
+.stat-num{font-size:52px;font-weight:800;letter-spacing:-.025em;min-width:8ch}
+.stat-sub{font-size:20px;font-weight:600;padding:10px 18px;border-radius:999px}
+
+/* ── Scene 6: Claim Beat 2 (asymmetric left + floating date pills) ── */
+#b6-claim{position:absolute;left:180px;top:370px}
+#b6-chips{position:absolute;right:180px;top:340px;display:flex;flex-wrap:wrap;gap:18px;width:540px;justify-content:flex-end}
+.date-chip{background:rgba(255,255,255,.08);color:#E2E8F0;padding:18px 28px;border-radius:20px;
+  font-size:26px;font-weight:600;box-shadow:0 14px 32px rgba(0,0,0,.28)}
+.date-chip.hi{background:rgba(16,185,129,.18);color:#34D399}
+
+/* ── Scene 7: Special Moment ✦ Card Float Optimizer ── */
+#b7-bgcards{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:48px}
+.dim-card{width:460px;height:290px;border-radius:28px;background:rgba(255,255,255,.04);
+  padding:32px;display:flex;flex-direction:column;justify-content:space-between;color:rgba(248,250,252,.35)}
+#b7-hero{position:absolute;left:50%;top:43%;width:790px;transform:translate(-50%,-50%);transform-style:preserve-3d}
+.float-card{background:linear-gradient(145deg,#253349 0%,#182233 65%,#111927 100%);
+  border-radius:36px;padding:44px;box-shadow:var(--shadow-dark-card);color:#FFFFFF;
+  display:flex;flex-direction:column;gap:34px;position:relative;overflow:hidden}
+.float-card::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:radial-gradient(75% 65% at 85% 0%,rgba(16,185,129,.22),transparent 65%)}
+.fc-top{display:flex;align-items:center;justify-content:space-between}
+.fc-bank{font-size:32px;font-weight:700;letter-spacing:-.015em}
+.fc-pill{background:rgba(16,185,129,.18);color:#34D399;padding:10px 20px;border-radius:999px;
+  font-size:21px;font-weight:700}
+.fc-metrics{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:24px}
+.fc-k{font-size:21px;color:rgba(226,232,240,.72);margin-bottom:6px;font-weight:500}
+.fc-v{font-size:58px;font-weight:800;line-height:1.05;color:#FFFFFF}
+.fc-v.em{color:#34D399;min-width:7ch}
+.fc-v.smv{font-size:38px;padding-top:14px}
+#b7-warn{position:absolute;left:0;right:0;top:768px;margin:0 auto;width:fit-content;background:#2C1E12;color:#FBBF24;
+  padding:20px 32px;border-radius:22px;font-size:25px;font-weight:700;white-space:nowrap;
+  box-shadow:0 20px 44px rgba(0,0,0,.48);display:flex;align-items:center;gap:14px}
+
+/* ── Scene 8: Portfolio Clarity ── */
+#b8-claim{position:absolute;left:50%;top:49%;transform:translate(-50%,-50%);text-align:center}
+#b8-pills{position:absolute;inset:0}
+.eco-pill{position:absolute;background:rgba(30,41,59,.88);color:#F1F5F9;padding:20px 32px;
+  border-radius:999px;font-size:26px;font-weight:600;
+  box-shadow:0 20px 44px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.12);
+  display:flex;align-items:center;gap:14px}
+.eco-pill i{width:13px;height:13px;border-radius:50%;background:var(--emerald);display:block;
+  box-shadow:0 0 12px rgba(16,185,129,.7)}
+
+/* ── Scene 9: Official TenviIcon Lockup ── */
+#b9-wrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  display:flex;flex-direction:column;align-items:center;gap:34px}
+#tenvi-mark{width:220px;height:220px;border-radius:52px;
+  box-shadow:0 30px 76px rgba(0,0,0,.62),0 0 90px rgba(16,185,129,.22),inset 0 0 0 1px rgba(255,255,255,.1);overflow:visible}
+#mark-ring{stroke-dasharray:220;stroke-dashoffset:220}
+#mark-t{stroke-dasharray:64;stroke-dashoffset:64}
+#mark-dot{transform-origin:65.5px 37.5px}
+.lockup-title{font-family:var(--font-display);font-size:108px;font-weight:600;color:#FFFFFF;
+  letter-spacing:-.025em;line-height:1}
+.lockup-sub{font-size:30px;font-weight:500;color:#94A3B8;letter-spacing:.01em}
+
+/* ── Lens-level HUD layers (outside #world) ── */
+.leak{position:absolute;left:50%;top:50%;width:2400px;height:2400px;margin:-1200px 0 0 -1200px;
+  border-radius:50%;background:radial-gradient(circle,rgba(16,185,129,.45),rgba(37,99,235,.22) 38%,transparent 72%);
+  filter:blur(72px);mix-blend-mode:screen;opacity:0;pointer-events:none;z-index:40}
+.vignette{position:absolute;inset:0;pointer-events:none;z-index:30;opacity:.2;
+  background:radial-gradient(ellipse 82% 74% at 50% 50%,transparent 48%,rgba(15,23,42,.38) 92%,rgba(9,14,23,.65) 100%)}
+#grain{position:absolute;inset:-60px;pointer-events:none;z-index:45;opacity:.08;mix-blend-mode:overlay}
+
+/* Hidden developer scrubber (?debug=1 or H key) */
+#ui{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:none;align-items:center;gap:14px;
+  padding:12px 20px;border-radius:18px;background:rgba(15,23,42,.92);
+  box-shadow:0 16px 40px rgba(0,0,0,.4);font-size:14px;color:#CBD5E1;z-index:60}
+#ui.on{display:flex}
+#ui button{background:#334155;color:#fff;border:none;padding:8px 16px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+#scrub{width:340px;accent-color:var(--emerald)}
+#clock{font-variant-numeric:tabular-nums;min-width:5.5ch;text-align:right;font-weight:600}
+</style>
+</head>
+<body>
+
+<svg id="filters"><defs></defs></svg>
+
+<div id="stage">
+  <div id="world">
+    <!-- Layered light backdrop -->
+    <div class="bg-layer" id="bg-light">
+      <div id="bg-dots"></div>
+      <div class="blob blob-em" id="blob-1"></div>
+      <div class="blob blob-bl" id="blob-2"></div>
+      <div class="blob blob-am" id="blob-3"></div>
+    </div>
+
+    <!-- Slate horizon curtain triggered by UI actions -->
+    <div class="bg-layer" id="bg-slate">
+      <div id="slate-orb"></div>
+    </div>
+
+    <!-- Split pearl curtain triggered at monthly analytics beat -->
+    <div id="split-pearl"></div>
+
+    <div id="dom">
+      <!-- Beat 1: Voice & Natural Composer -->
+      <div class="beat" id="beat-1">
+        <div id="b1-wrap">
+          <div class="composer-pill">
+            <div class="voice-banner">
+              <div class="voice-left">
+                <span class="live-dot"><span class="live-ring" id="mic-ring"></span></span>
+                <span>Listening to voice command</span>
+              </div>
+              <div class="wave-bars" id="wave-bars">
+                <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+              </div>
+            </div>
+            <div class="composer-row">
+              <div class="composer-text">
+                <span id="typed-prompt">Log 2k boundary for Limo Green today</span><span class="caret" id="caret"></span>
+              </div>
+              <div class="composer-actions">
+                <div class="icon-btn" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                </div>
+                <div class="icon-btn" aria-hidden="true" style="color:#E11D48;background:#FFE4E6">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+                </div>
+                <div class="send-btn" id="btn-send">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Beat 2: Asset Ledger Wiring -->
+      <div class="beat" id="beat-2">
+        <div id="b2-left">
+          <div class="user-bubble anim-node" id="b2-bubble">Log 2k boundary for Limo Green today</div>
+          <div class="tx-card anim-node" id="b2-tx">
+            <div class="tx-top">
+              <div class="tx-badge">
+                <span class="live-dot"></span>
+                <span>Wired to Asset Ledger</span>
+              </div>
+              <span style="font-size:21px;font-weight:600;color:var(--slate-500)">Today · Dec 6</span>
+            </div>
+            <div class="tx-amount num">+₱2,000.00</div>
+            <div class="tx-meta">
+              <div class="meta-well">
+                <div class="meta-lbl">Asset Property</div>
+                <div class="meta-val">Limo Green</div>
+              </div>
+              <div class="meta-well">
+                <div class="meta-lbl">Category & Account</div>
+                <div class="meta-val">Boundary · Cash</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <svg id="b2-connector" viewBox="0 0 230 300">
+          <path id="wire-path" d="M 12 165 C 88 165, 130 95, 212 95"/>
+          <circle id="wire-dot" cx="12" cy="165" r="8" opacity="0"/>
+        </svg>
+
+        <div id="b2-right">
+          <div class="asset-card anim-node" id="b2-asset">
+            <div class="asset-head">
+              <div class="asset-id">
+                <div class="asset-avatar">
+                  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
+                </div>
+                <div>
+                  <div class="asset-name">Limo Green</div>
+                  <div class="asset-sub">Vehicle Fleet Operating Ledger</div>
+                </div>
+              </div>
+              <span class="tx-badge">Live Sync</span>
+            </div>
+            <div class="yield-box">
+              <span class="yield-lbl">December Net Yield</span>
+              <span class="yield-val num" id="yield-counter">₱18,000</span>
+            </div>
+            <div class="cal-strip">
+              <div class="cal-day"><div class="cal-d">Dec 3</div><div class="cal-v num">+₱2,000</div></div>
+              <div class="cal-day"><div class="cal-d">Dec 4</div><div class="cal-v num">+₱2,000</div></div>
+              <div class="cal-day"><div class="cal-d">Dec 5</div><div class="cal-v num">+₱2,000</div></div>
+              <div class="cal-day active" id="cal-today"><div class="cal-d">Dec 6</div><div class="cal-v num" id="cal-today-val">Pending</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Beat 3: Receipt & Statement OCR -->
+      <div class="beat" id="beat-3">
+        <div id="b3-panel" class="anim-node">
+          <div class="drop-zone">
+            <div class="receipt-sheet" id="rcp-card">
+              <div class="rcp-hdr">
+                <span>Receipt & Statement</span>
+                <span style="color:var(--emerald-deep);font-size:18px">PDF / JPG</span>
+              </div>
+              <div class="rcp-row"><span>Starbucks PH</span><span class="num">₱245</span></div>
+              <div class="rcp-row"><span>Shell V-Power</span><span class="num">₱1,850</span></div>
+              <div class="rcp-row"><span>Meralco Bill</span><span class="num">₱3,420</span></div>
+              <div class="rcp-line" style="width:72%"></div>
+              <div class="rcp-line" style="width:54%"></div>
+            </div>
+            <div class="scan-beam" id="scan-beam" style="opacity:0"></div>
+            <span style="font-size:21px;font-weight:600;color:var(--slate-500)" id="ocr-status">Drop receipt or statement</span>
+          </div>
+          <div class="ocr-col">
+            <div class="ocr-hdr">
+              <span class="ocr-title">Photo & PDF Extraction</span>
+              <span class="dedup-chip anim-node" id="dedup-chip">3 Items · Deduplicated</span>
+            </div>
+            <div class="ocr-list">
+              <div class="ocr-item anim-node" id="ocr-i1">
+                <div class="ocr-item-left"><span class="ocr-tag tag-food">Dining</span><span class="ocr-name">Starbucks Reserve</span></div>
+                <span class="ocr-amt num">-₱245.00</span>
+              </div>
+              <div class="ocr-item anim-node" id="ocr-i2">
+                <div class="ocr-item-left"><span class="ocr-tag tag-fuel">Fleet Fuel</span><span class="ocr-name">Shell V-Power</span></div>
+                <span class="ocr-amt num">-₱1,850.00</span>
+              </div>
+              <div class="ocr-item anim-node" id="ocr-i3">
+                <div class="ocr-item-left"><span class="ocr-tag tag-util">Utilities</span><span class="ocr-name">Meralco Electric</span></div>
+                <span class="ocr-amt num">-₱3,420.00</span>
+              </div>
+            </div>
+            <div class="ocr-cta anim-node" id="ocr-cta">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              <span id="ocr-cta-txt">Confirm & Log All</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Beat 4: Claim Beat 1 -->
+      <div class="beat" id="beat-4">
+        <div id="b4-claim">
+          <h1 class="claim lg" id="c4-line1"><span class="txt">Say it or snap it</span></h1>
+          <h1 class="claim lg" id="c4-line2" style="margin-top:16px"><span class="txt">Tenvi</span>&nbsp;<span class="em hl-t" id="c4-em">acts</span></h1>
+        </div>
+      </div>
+
+      <!-- Beat 5: Monthly & Date RAG Analytics -->
+      <div class="beat" id="beat-5">
+        <div id="b5-wrap">
+          <div class="rag-top anim-node" id="b5-top">
+            <div class="rag-query">"Total spending & income this month"</div>
+            <div class="rag-pill"><span class="live-dot"></span><span>December 1 – 6 · Live RAG</span></div>
+          </div>
+          <div class="rag-grid">
+            <div class="donut-card anim-node" id="b5-donut-card">
+              <div class="donut-title">Spending Breakdown</div>
+              <div class="donut-body">
+                <svg class="donut-svg" viewBox="0 0 120 120">
+                  <circle cx="60" cy="60" r="46" stroke="#F1F3F6" stroke-width="16" fill="none"/>
+                  <g transform="rotate(0 60 60)"><circle id="arc-1" class="donut-arc" cx="60" cy="60" r="46" stroke="#1E293B" stroke-dasharray="98 290" stroke-dashoffset="98"/></g>
+                  <g transform="rotate(147.6 60 60)"><circle id="arc-2" class="donut-arc" cx="60" cy="60" r="46" stroke="#10B981" stroke-dasharray="57 290" stroke-dashoffset="57"/></g>
+                  <g transform="rotate(244.8 60 60)"><circle id="arc-3" class="donut-arc" cx="60" cy="60" r="46" stroke="#2563EB" stroke-dasharray="34 290" stroke-dashoffset="34"/></g>
+                  <g transform="rotate(313.2 60 60)"><circle id="arc-4" class="donut-arc" cx="60" cy="60" r="46" stroke="#D97706" stroke-dasharray="17 290" stroke-dashoffset="17"/></g>
+                </svg>
+                <div class="donut-legend">
+                  <div class="leg-row"><span class="leg-left"><i class="leg-sw" style="background:#1E293B"></i>Housing & Bills</span><span class="num">41%</span></div>
+                  <div class="leg-row"><span class="leg-left"><i class="leg-sw" style="background:#10B981"></i>Fleet & Fuel</span><span class="num">27%</span></div>
+                  <div class="leg-row"><span class="leg-left"><i class="leg-sw" style="background:#2563EB"></i>Food & Dining</span><span class="num">19%</span></div>
+                  <div class="leg-row"><span class="leg-left"><i class="leg-sw" style="background:#D97706"></i>Subscriptions</span><span class="num">13%</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="stats-col">
+              <div class="stat-card anim-node" id="b5-s1">
+                <div><div class="stat-lbl">Total Income (incl. Asset Yield)</div><div class="stat-num num" style="color:var(--emerald-deep)" id="cnt-inc">₱0</div></div>
+                <span class="stat-sub" style="background:var(--emerald-soft);color:var(--emerald-deep)">₱20k Assets</span>
+              </div>
+              <div class="stat-card anim-node" id="b5-s2">
+                <div><div class="stat-lbl">Total Spending</div><div class="stat-num num" style="color:var(--crimson)" id="cnt-exp">₱0</div></div>
+                <span class="stat-sub" style="background:var(--crimson-soft);color:var(--crimson)">Transfers Excluded</span>
+              </div>
+              <div class="stat-card anim-node" id="b5-s3">
+                <div><div class="stat-lbl">Net Cash Flow</div><div class="stat-num num" style="color:var(--slate-800)" id="cnt-net">+₱0</div></div>
+                <span class="stat-sub" style="background:var(--blue-soft);color:var(--blue)">+64% Retained</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Beat 6: Claim Beat 2 (left offset + floating date scopes) -->
+      <div class="beat" id="beat-6">
+        <div id="b6-claim">
+          <h2 class="claim md" id="c6-line1"><span class="txt">Ask</span>&nbsp;<span class="em hl-t" id="c6-em">every</span></h2>
+          <h2 class="claim md" id="c6-line2" style="margin-top:12px"><span class="txt">month or date</span></h2>
+        </div>
+        <div id="b6-chips">
+          <div class="date-chip anim-node" id="dc-1">Today</div>
+          <div class="date-chip anim-node hi" id="dc-2">This month</div>
+          <div class="date-chip anim-node" id="dc-3">Last month vs Nov</div>
+          <div class="date-chip anim-node" id="dc-4">Dec 1 – Dec 5</div>
+        </div>
+      </div>
+
+      <!-- Beat 7: Special Moment ✦ Credit Card Float Optimizer -->
+      <div class="beat" id="beat-7">
+        <div id="b7-bgcards">
+          <div class="dim-card anim-node" id="dc-bg1"><span style="font-size:24px;font-weight:700">BPI Amore</span><span style="font-size:21px">22 days float</span></div>
+          <div class="dim-card anim-node" id="dc-bg2"><span style="font-size:24px;font-weight:700">Citi Rewards</span><span style="font-size:21px">Cutoff in 36h</span></div>
+        </div>
+        <div id="b7-hero" class="anim-node">
+          <div class="float-card">
+            <div class="fc-top">
+              <span class="fc-bank">BDO Titanium Mastercard</span>
+              <span class="fc-pill">Best Card To Swipe Today</span>
+            </div>
+            <div class="fc-metrics">
+              <div><div class="fc-k">Interest-Free Float</div><div class="fc-v em num" id="float-days">0 Days</div></div>
+              <div><div class="fc-k">Available Limit</div><div class="fc-v smv num">₱145,000</div></div>
+              <div><div class="fc-k">Utilization</div><div class="fc-v smv num">18%</div></div>
+            </div>
+          </div>
+        </div>
+        <div id="b7-warn" class="anim-node">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+          <span>Avoid Citi today · cutoff in 36 hours</span>
+        </div>
+      </div>
+
+      <!-- Beat 8: Portfolio Clarity -->
+      <div class="beat" id="beat-8">
+        <div id="b8-pills">
+          <div class="eco-pill anim-node" id="ep-1" style="left:330px;top:255px"><i></i><span>Voice &amp; Chat Logging</span></div>
+          <div class="eco-pill anim-node" id="ep-2" style="right:330px;top:265px"><i></i><span>Receipt &amp; PDF OCR</span></div>
+          <div class="eco-pill anim-node" id="ep-3" style="left:360px;bottom:250px"><i></i><span>Asset Boundary Sync</span></div>
+          <div class="eco-pill anim-node" id="ep-4" style="right:340px;bottom:240px"><i></i><span>Card Float &amp; Cash Flow RAG</span></div>
+        </div>
+        <div id="b8-claim">
+          <h2 class="claim sm" id="c8-line"><span class="txt">One AI across cash, cards &amp; assets</span></h2>
+        </div>
+      </div>
+
+      <!-- Beat 9: Brand Lockup & Seamless Loop -->
+      <div class="beat" id="beat-9">
+        <div id="b9-wrap">
+          <svg id="tenvi-mark" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Tenvi AI">
+            <rect width="100" height="100" rx="24" fill="#1E293B"/>
+            <circle id="mark-ring" cx="50" cy="50" r="35" stroke="#FFFFFF" stroke-width="7"/>
+            <path id="mark-t" d="M32 37.5H60M50 37.5V70" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle id="mark-dot" class="anim-node" cx="65.5" cy="37.5" r="4.5" fill="#10B981"/>
+          </svg>
+          <div style="text-align:center">
+            <div class="lockup-title anim-node" id="lockup-title">Tenvi AI</div>
+            <div class="lockup-sub anim-node" id="lockup-sub">Built into your Tenvi ledger</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shared Pointer Cursor -->
+      <svg id="cursor" viewBox="0 0 48 48" fill="none">
+        <path d="M11 6 L11 36 L19 28.5 L26 42 L31.5 39.2 L24.5 25.8 L35 25.8 Z" fill="#1E293B" stroke="#FFFFFF" stroke-width="2.6" stroke-linejoin="round"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- HUD overlays outside camera rig -->
+  <div class="leak" id="leak"></div>
+  <div class="vignette" id="vignette"></div>
+  <div id="grain"></div>
+</div>
+
+<!-- Hidden developer scrub bar (?debug=1 or press H) -->
+<div id="ui">
+  <button id="btn-play">Pause</button>
+  <button id="btn-restart">Restart</button>
+  <input id="scrub" type="range" min="0" max="1000" value="0">
+  <span id="clock">0.00s</span>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const Q = new URLSearchParams(location.search);
+  const W = 1920, H = 1080, DURATION = 30.0;
+
+  /* ── 1. Deterministic setup noise tile (drawn once at load, never Math.random() in render loop) ── */
+  {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(256, 256);
+    let seed = 42197;
+    const nextRand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.floor(nextRand() * 255);
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    $('#grain').style.backgroundImage = `url(${c.toDataURL()})`;
+  }
+
+  /* ── 2. Directional Motion Blur (feGaussianBlur) & Text Splits ── */
+  const defs = $('#filters defs');
+  let filterCount = 0;
+  function makeBlur() {
+    const id = 'mb' + (filterCount++);
+    const NS = 'http://www.w3.org/2000/svg';
+    const f = document.createElementNS(NS, 'filter');
+    f.id = id;
+    f.setAttribute('x', '-70%'); f.setAttribute('y', '-70%');
+    f.setAttribute('width', '240%'); f.setAttribute('height', '240%');
+    const g = document.createElementNS(NS, 'feGaussianBlur');
+    g.setAttribute('stdDeviation', '0 0');
+    f.appendChild(g);
+    defs.appendChild(f);
+    return { url: `url(#${id})`, node: g };
+  }
+  function blurTween(tl, target, at, from, to, dur, { ease = 'power3.out', ax = 1, ay = 0.08 } = {}) {
+    const b = makeBlur(), o = { v: from };
+    tl.set(target, { filter: b.url }, at);
+    tl.to(o, {
+      v: to, duration: dur, ease,
+      onUpdate() {
+        b.node.setAttribute('stdDeviation', `${(o.v * ax).toFixed(2)} ${(o.v * ay).toFixed(2)}`);
+      }
+    }, at);
+    tl.set(target, { filter: 'none' }, at + dur);
+  }
+  const VERT = { ax: 0.1, ay: 1 };
+
+  function splitChars(el) {
+    const text = (el.textContent || '').trim();
+    const words = text.split(' ');
+    el.textContent = '';
+    const out = [];
+    words.forEach((w, i) => {
+      const wr = document.createElement('span');
+      wr.className = 'wd';
+      for (const c of w) {
+        const s = document.createElement('span');
+        s.className = 'ch';
+        s.textContent = c;
+        wr.appendChild(s);
+        out.push(s);
+      }
+      el.appendChild(wr);
+      if (i < words.length - 1) {
+        const sp = document.createElement('span');
+        sp.className = 'ch';
+        sp.innerHTML = '&nbsp;';
+        el.appendChild(sp);
+        out.push(sp);
+      }
+    });
+    return out;
+  }
+
+  /* ── 3. Synthesized Web Audio UI Chimes (optional, muteable, auto-disabled in ?clean=1) ── */
+  const isClean = Q.has('clean');
+  let isMuted = Q.has('mute');
+  let audioCtx = null;
+  let lastChimeId = -1;
+  const CHIMES = [
+    { at: 2.48, freq: [523.25, 659.25], dur: 0.24, vol: 0.07 },
+    { at: 4.95, freq: [587.33, 880.0],  dur: 0.28, vol: 0.06 },
+    { at: 9.58, freq: [659.25, 987.77], dur: 0.24, vol: 0.06 },
+    { at: 20.1, freq: [440.0, 659.25],  dur: 0.36, vol: 0.05 },
+    { at: 27.6, freq: [523.25, 783.99], dur: 0.42, vol: 0.07 },
+  ];
+  function ensureAudio() {
+    if (isClean || isMuted || audioCtx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try { audioCtx = new AC(); } catch (_) {}
+  }
+  function unlockAudio() {
+    ensureAudio();
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+  if (!isClean) {
+    ensureAudio();
+    addEventListener('pointerdown', unlockAudio, { passive: true });
+    addEventListener('keydown', unlockAudio, { passive: true });
+  }
+  function triggerChime(freqs, dur, gainPeak) {
+    if (isClean || isMuted || !audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    freqs.forEach((f, idx) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + idx * 0.055);
+      gain.gain.setValueAtTime(0.0001, now + idx * 0.055);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, now + idx * 0.055 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.055 + dur);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(now + idx * 0.055);
+      osc.stop(now + idx * 0.055 + dur + 0.02);
+    });
+  }
+
+  /* ── 4. Camera Rig (#world) & Pure Deterministic Render Loop render(t) ── */
+  const rig = $('#world');
+  const CAM = { s: 1.48, fx: 960, fy: 540 };
+  const waveBars = Array.from(document.querySelectorAll('#wave-bars i'));
+  const blob1 = $('#blob-1'), blob2 = $('#blob-2'), blob3 = $('#blob-3');
+  const bgDots = $('#bg-dots'), grainEl = $('#grain');
+
+  function applyCam(t) {
+    // Breath stays >= 1.0 so edge clamping never exposes void space
+    const breath = 1.008 + 0.008 * Math.sin(t * 0.72);
+    const s = Math.max(1.0, CAM.s * breath);
+    let tx = W / 2 - CAM.fx * s;
+    let ty = H / 2 - CAM.fy * s;
+    tx = Math.min(0, Math.max(W - W * s, tx));
+    ty = Math.min(0, Math.max(H - H * s, ty));
+    rig.style.transform = `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${s.toFixed(4)})`;
+  }
+
+  function render(t) {
+    applyCam(t);
+
+    // Deterministic ambient background blobs & breathing dot grid
+    blob1.style.transform = `translate(${(Math.sin(t * 0.42) * 55).toFixed(1)}px, ${(Math.cos(t * 0.34) * 40).toFixed(1)}px)`;
+    blob2.style.transform = `translate(${(Math.cos(t * 0.36) * 60).toFixed(1)}px, ${(Math.sin(t * 0.48) * 42).toFixed(1)}px)`;
+    blob3.style.transform = `translate(${(Math.sin(t * 0.52 + 1.4) * 44).toFixed(1)}px, ${(Math.cos(t * 0.29) * 32).toFixed(1)}px)`;
+    const gridScale = 1 + 0.028 * Math.sin(t * 0.85);
+    bgDots.style.transform = `scale(${gridScale.toFixed(4)})`;
+
+    // Deterministic 12fps fine film grain step
+    const k = Math.floor(t * 12);
+    grainEl.style.transform = `translate(${((k * 37) % 60) - 30}px, ${((k * 61) % 60) - 30}px)`;
+
+    // Deterministic microphone wave bars during Beat 1 (0s..3.2s)
+    if (t <= 3.5) {
+      const env = Math.max(0, Math.min(1, t / 0.35)) * (t > 2.35 ? Math.max(0, 1 - (t - 2.35) / 0.35) : 1);
+      waveBars.forEach((bar, i) => {
+        const h = 10 + env * (12 + 12 * Math.abs(Math.sin(t * (7.2 + i * 1.1) + i * 0.9)));
+        bar.style.height = `${h.toFixed(1)}px`;
+      });
+    }
+
+    // Subtle chime check during forward playback
+    if (!tl.paused() && !isClean) {
+      for (let i = 0; i < CHIMES.length; i++) {
+        if (Math.abs(t - CHIMES[i].at) < 0.06 && lastChimeId !== i) {
+          lastChimeId = i;
+          triggerChime(CHIMES[i].freq, CHIMES[i].dur, CHIMES[i].vol);
+        }
+      }
+      if (t < 0.2) lastChimeId = -1;
+    }
+  }
+
+  /* ── 5. Master Timeline (Absolute Seconds) ── */
+  const tl = gsap.timeline({ paused: true });
+  const shot = (at, dur, s, fx, fy, ease = 'power2.inOut') =>
+    tl.to(CAM, { s, fx, fy, duration: dur, ease }, at);
+  const camTo = (at, s, fx, fy, dur = 0.72) => shot(at, dur, s, fx, fy, 'power2.inOut');
+  const camWide = (at, dur = 0.85) => shot(at, dur, 1.0, W / 2, H / 2, 'power2.inOut');
+
+  const inUp = (ch, el, at, { dur = 0.78, st = 0.02 } = {}) => {
+    tl.fromTo(ch, { opacity: 0, yPercent: 58, scaleY: 1.38 },
+      { opacity: 1, yPercent: 0, scaleY: 1, duration: dur, ease: 'power4.out', stagger: st, immediateRender: false }, at);
+    blurTween(tl, el, at, 26, 0, dur, VERT);
+  };
+  const inLeft = (ch, el, at, { dur = 0.72, st = 0.018 } = {}) => {
+    tl.fromTo(ch, { opacity: 0, xPercent: -44 },
+      { opacity: 1, xPercent: 0, duration: dur, ease: 'power4.out', stagger: st, immediateRender: false }, at);
+    blurTween(tl, el, at, 44, 0, dur, { ease: 'power4.out' });
+  };
+  const inWords = (ch, el, at, { dur = 0.65, st = 0.09 } = {}) => {
+    const words = el.querySelectorAll('.wd');
+    tl.set(ch, { opacity: 1, xPercent: 0, yPercent: 0, scale: 1, scaleY: 1 }, at);
+    tl.fromTo(words, { opacity: 0.12, yPercent: 28, rotateX: -36 },
+      { opacity: 1, yPercent: 0, rotateX: 0, duration: dur, ease: 'power3.out', stagger: st, immediateRender: false }, at);
+  };
+  const outUp = (ch, el, at, { dur = 0.4, st = 0.008 } = {}) => {
+    tl.to(ch, { opacity: 0, yPercent: -65, duration: dur, ease: 'power2.in', stagger: st }, at);
+    blurTween(tl, el, at, 0, 42, dur + 0.08, { ease: 'power2.in', ...VERT });
+  };
+  const typeOn = (el, at, dur) => {
+    const full = el.dataset.full || (el.dataset.full = el.textContent);
+    const o = { i: 0 };
+    tl.set(el, { textContent: '' }, at);
+    tl.fromTo(o, { i: 0 }, {
+      i: full.length, duration: dur, ease: 'none', immediateRender: false,
+      onUpdate() { el.textContent = full.slice(0, Math.round(o.i)); }
+    }, at);
+  };
+  const countNum = (el, at, dur, from, to, fmt) => {
+    const o = { v: from };
+    tl.fromTo(o, { v: from }, {
+      v: to, duration: dur, ease: 'power3.out', immediateRender: false,
+      onUpdate() { el.textContent = fmt(Math.round(o.v)); }
+    }, at);
+  };
+
+  /* Split display claim lines BEFORE building tweens */
+  const c4L1 = $('#c4-line1'), c4L1Txt = splitChars($('.txt', c4L1));
+  const c4L2 = $('#c4-line2'), c4L2Txt = splitChars($('.txt', c4L2));
+  const c6L1 = $('#c6-line1'), c6L1Txt = splitChars($('.txt', c6L1));
+  const c6L2 = $('#c6-line2'), c6L2Txt = splitChars($('.txt', c6L2));
+  const c8L  = $('#c8-line'),  c8LTxt  = splitChars($('.txt', c8L));
+
+  /* Initial camera & surface reset at t=0 */
+  tl.set(CAM, { s: 1.48, fx: 960, fy: 540 }, 0);
+  tl.set('#bg-slate', { clipPath: 'inset(100% 0% 0% 0%)' }, 0);
+  tl.set('#split-pearl', { clipPath: 'inset(0% 100% 0% 0%)' }, 0);
+  tl.set('#vignette', { opacity: 0.2 }, 0);
+  tl.set(['#b1-wrap', '#b2-left', '#b2-right', '#b5-wrap', '#b6-claim', '#b6-chips', '#ep-1', '#ep-2', '#ep-3', '#ep-4'], { x: 0, y: 0 }, 0);
+
+  /* ═══════════════ BEAT 1 (0.0s – 3.2s): VOICE & NATURAL PROMPT ═══════════════ */
+  tl.set('#beat-1', { autoAlpha: 1 }, 0);
+  tl.fromTo('#b1-wrap', { opacity: 0, scale: 0.94, x: 0, y: 24 },
+    { opacity: 1, scale: 1, x: 0, y: 0, duration: 0.55, ease: 'power3.out', immediateRender: false }, 0);
+  tl.to('#mic-ring', { scale: 2.1, opacity: 0, duration: 0.95, repeat: 2, ease: 'power2.out' }, 0.1);
+  typeOn($('#typed-prompt'), 0.25, 1.85);
+  shot(0.45, 1.4, 1.14, 960, 520, 'power2.out');
+
+  // Cursor tracks Send button cleanly
+  tl.set('#cursor', { autoAlpha: 1, x: 1120, y: 760 }, 1.65);
+  tl.to('#cursor', { x: 1384, y: 586, duration: 0.65, ease: 'power3.inOut' }, 1.75);
+  camTo(1.8, 1.24, 1240, 555, 0.6);
+  tl.to('#btn-send', { scale: 0.91, duration: 0.12, yoyo: true, repeat: 1, ease: 'power2.inOut' }, 2.46);
+  tl.to('#caret', { opacity: 0, duration: 0.15 }, 2.48);
+
+  // Capsule lifts toward top-left user bubble position to hand off seamlessly into Beat 2
+  tl.to('#b1-wrap', { y: -230, x: -320, scale: 0.72, opacity: 0, duration: 0.52, ease: 'power2.in' }, 2.74);
+  tl.set('#cursor', { autoAlpha: 0 }, 2.75);
+  tl.set('#beat-1', { autoAlpha: 0 }, 3.26);
+  camWide(2.75, 0.55);
+
+  /* ═══════════════ BEAT 2 (3.2s – 6.8s): ASSET LEDGER WIRING ═══════════════ */
+  tl.set('#beat-2', { autoAlpha: 1 }, 3.1);
+  tl.fromTo('#b2-bubble', { opacity: 0, y: 24, scale: 0.94 },
+    { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: 'power3.out', immediateRender: false }, 3.12);
+  tl.fromTo('#b2-tx', { opacity: 0, y: 40, scale: 0.95 },
+    { opacity: 1, y: 0, scale: 1, duration: 0.65, ease: 'power4.out', immediateRender: false }, 3.42);
+  blurTween(tl, '#b2-tx', 3.42, 18, 0, 0.55, VERT);
+
+  // Asset card slides in softly from right depth + emerald ledger line wires tx -> Dec 6 cell
+  tl.fromTo('#b2-asset', { opacity: 0, x: 70, rotateY: 10 },
+    { opacity: 1, x: 0, rotateY: 0, duration: 0.72, ease: 'power4.out', immediateRender: false }, 4.05);
+  tl.set('#wire-dot', { opacity: 1 }, 4.5);
+  tl.fromTo('#wire-path', { strokeDashoffset: 420 },
+    { strokeDashoffset: 0, duration: 0.62, ease: 'power3.inOut', immediateRender: false }, 4.5);
+  tl.to('#wire-dot', { attr: { cx: 212, cy: 95 }, duration: 0.62, ease: 'power3.inOut' }, 4.5);
+  camTo(5.05, 1.38, 1410, 520, 0.72);
+
+  tl.call(() => { $('#cal-today-val').textContent = '+₱2,000'; }, null, 5.02);
+  tl.fromTo('#cal-today', { scale: 0.94 }, { scale: 1.04, duration: 0.25, yoyo: true, repeat: 1, ease: 'back.out(2)' }, 5.02);
+  countNum($('#yield-counter'), 4.98, 0.75, 18000, 20000, n => `₱${n.toLocaleString('en-US')}`);
+
+  // Clean horizontal sweep exit of Beat 2
+  tl.to('#b2-left', { x: -120, opacity: 0, duration: 0.45, ease: 'power2.in' }, 6.32);
+  tl.to('#b2-right', { x: 140, opacity: 0, duration: 0.45, ease: 'power2.in' }, 6.36);
+  tl.to('#b2-connector', { opacity: 0, duration: 0.35, ease: 'power2.in' }, 6.32);
+  tl.set('#beat-2', { autoAlpha: 0 }, 6.82);
+  camWide(6.3, 0.62);
+
+  /* ═══════════════ BEAT 3 (6.8s – 10.5s): RECEIPT & PDF OCR ═══════════════ */
+  tl.set('#beat-3', { autoAlpha: 1 }, 6.72);
+  tl.fromTo('#b3-panel', { opacity: 0, y: 60, scale: 0.96 },
+    { opacity: 1, y: 0, scale: 1, duration: 0.62, ease: 'power4.out', immediateRender: false }, 6.75);
+
+  // Drop receipt card into dropzone with cursor guide -> trigger scan line
+  tl.fromTo('#rcp-card', { x: 420, y: -180, rotate: 9, scale: 0.86 },
+    { x: 0, y: 0, rotate: 0, scale: 1, duration: 0.72, ease: 'power3.out', immediateRender: false }, 6.88);
+  tl.set('#scan-beam', { opacity: 1, y: 0 }, 7.58);
+  tl.fromTo('#scan-beam', { y: 40 }, { y: 370, duration: 0.85, ease: 'sine.inOut' }, 7.6);
+  tl.to('#scan-beam', { opacity: 0, duration: 0.18 }, 8.45);
+  tl.call(() => { $('#ocr-status').textContent = '3 Line Items Verified'; }, null, 8.2);
+
+  tl.fromTo('#dedup-chip', { opacity: 0, scale: 0.88 },
+    { opacity: 1, scale: 1, duration: 0.42, ease: 'back.out(1.8)', immediateRender: false }, 7.55);
+  tl.fromTo(['#ocr-i1', '#ocr-i2', '#ocr-i3'], { opacity: 0, y: 24 },
+    { opacity: 1, y: 0, duration: 0.48, stagger: 0.14, ease: 'power3.out', immediateRender: false }, 7.68);
+  tl.fromTo('#ocr-cta', { opacity: 0, y: 16 },
+    { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out', immediateRender: false }, 8.35);
+
+  // Camera tracks cursor click on Confirm & Log All
+  tl.set('#cursor', { autoAlpha: 1, x: 1020, y: 690 }, 8.85);
+  tl.to('#cursor', { x: 1380, y: 760, duration: 0.62, ease: 'power3.inOut' }, 8.9);
+  camTo(8.92, 1.28, 1280, 690, 0.62);
+  tl.to('#ocr-cta', { scale: 0.92, duration: 0.11, yoyo: true, repeat: 1, ease: 'power2.inOut' }, 9.55);
+  tl.call(() => { $('#ocr-cta').style.background = '#059669'; $('#ocr-cta-txt').textContent = 'Logged to Ledger'; }, null, 9.65);
+
+  // Beat 3 panel sweeps straight UPWARD, pulling Slate Horizon curtain cleanly behind it!
+  camWide(9.95, 0.55);
+  tl.to('#cursor', { autoAlpha: 0, duration: 0.18 }, 9.95);
+  tl.to('#b3-panel', { y: -1150, opacity: 0.92, duration: 0.58, ease: 'power2.in' }, 10.12);
+  tl.fromTo('#bg-slate', { clipPath: 'inset(100% 0% 0% 0%)' },
+    { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.58, ease: 'power2.in', immediateRender: false }, 10.12);
+  tl.to('#vignette', { opacity: 0.46, duration: 0.5 }, 10.15);
+  tl.set('#beat-3', { autoAlpha: 0 }, 10.72);
+
+  /* ═══════════════ BEAT 4 (10.5s – 12.8s): CLAIM BEAT 1 ═══════════════ */
+  tl.set('#beat-4', { autoAlpha: 1 }, 10.5);
+  inUp(c4L1Txt, c4L1, 10.58, { dur: 0.72, st: 0.018 });
+  inUp(c4L2Txt, c4L2, 10.88, { dur: 0.72, st: 0.022 });
+  tl.fromTo('#c4-em', { opacity: 0, yPercent: 60 },
+    { opacity: 1, yPercent: 0, duration: 0.7, ease: 'power4.out', immediateRender: false }, 11.12);
+
+  // Prepare split UI curtain trigger: claim shifts subtly right while pearl left split opens
+  outUp(c4L1Txt, c4L1, 12.38, { dur: 0.36 });
+  outUp(c4L2Txt, c4L2, 12.42, { dur: 0.36 });
+  tl.to('#c4-em', { opacity: 0, yPercent: -60, duration: 0.36, ease: 'power2.in' }, 12.42);
+  tl.set('#beat-4', { autoAlpha: 0 }, 12.85);
+
+  /* ═══════════════ BEAT 5 (12.8s – 17.5s): MONTHLY & DATE RAG ANALYTICS ═══════════════ */
+  // UI-carried 50% -> 100% horizontal reveal of Pearl Workspace over Slate backdrop
+  tl.fromTo('#split-pearl', { clipPath: 'inset(0% 100% 0% 0%)' },
+    { clipPath: 'inset(0% 50% 0% 0%)', duration: 0.28, ease: 'power3.inOut', immediateRender: false }, 12.66);
+  tl.to('#split-pearl', { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.36, ease: 'power3.out' }, 12.96);
+  tl.to('#vignette', { opacity: 0.2, duration: 0.4 }, 12.8);
+
+  tl.set('#beat-5', { autoAlpha: 1 }, 12.75);
+  tl.fromTo('#b5-top', { opacity: 0, y: 22 },
+    { opacity: 1, y: 0, duration: 0.42, ease: 'power3.out', immediateRender: false }, 12.78);
+  tl.fromTo('#b5-donut-card', { opacity: 0, scale: 0.94, y: 30 },
+    { opacity: 1, scale: 1, y: 0, duration: 0.54, ease: 'power4.out', immediateRender: false }, 12.96);
+  tl.fromTo(['#b5-s1', '#b5-s2', '#b5-s3'], { opacity: 0, x: 42 },
+    { opacity: 1, x: 0, duration: 0.48, stagger: 0.12, ease: 'power3.out', immediateRender: false }, 13.15);
+
+  // Draw 4 SVG donut arcs cleanly around each arc's rotated coordinate origin
+  tl.to('#arc-1', { strokeDashoffset: 0, duration: 0.65, ease: 'power3.out' }, 13.38);
+  tl.to('#arc-2', { strokeDashoffset: 0, duration: 0.6, ease: 'power3.out' }, 13.56);
+  tl.to('#arc-3', { strokeDashoffset: 0, duration: 0.55, ease: 'power3.out' }, 13.74);
+  tl.to('#arc-4', { strokeDashoffset: 0, duration: 0.5, ease: 'power3.out' }, 13.92);
+
+  countNum($('#cnt-inc'), 13.45, 0.95, 0, 68500, n => `₱${n.toLocaleString('en-US')}`);
+  countNum($('#cnt-exp'), 13.58, 0.95, 0, 24680, n => `₱${n.toLocaleString('en-US')}`);
+  countNum($('#cnt-net'), 13.72, 1.0,  0, 43820, n => `+₱${n.toLocaleString('en-US')}`);
+
+  camTo(14.35, 1.1, 955, 550, 0.9);
+  camWide(16.25, 0.72);
+
+  // Exit Analytics panel cleanly to the right while Slate returns from left edge
+  tl.to('#b5-wrap', { x: 1850, duration: 0.55, ease: 'power2.in' }, 17.05);
+  tl.to('#split-pearl', { clipPath: 'inset(0% 0% 0% 100%)', duration: 0.55, ease: 'power2.in' }, 17.05);
+  tl.to('#vignette', { opacity: 0.46, duration: 0.45 }, 17.15);
+  tl.set('#beat-5', { autoAlpha: 0 }, 17.62);
+
+  /* ═══════════════ BEAT 6 (17.5s – 20.0s): CLAIM BEAT 2 (ASYMMETRIC LEFT) ═══════════════ */
+  tl.set('#beat-6', { autoAlpha: 1 }, 17.42);
+  inLeft(c6L1Txt, c6L1, 17.52, { dur: 0.68, st: 0.02 });
+  tl.fromTo('#c6-em', { opacity: 0, xPercent: -40 },
+    { opacity: 1, xPercent: 0, duration: 0.68, ease: 'power4.out', immediateRender: false }, 17.75);
+  inLeft(c6L2Txt, c6L2, 17.85, { dur: 0.68, st: 0.018 });
+  tl.fromTo(['#dc-1', '#dc-2', '#dc-3', '#dc-4'], { opacity: 0, y: 20, scale: 0.92 },
+    { opacity: 1, y: 0, scale: 1, duration: 0.45, stagger: 0.1, ease: 'back.out(1.6)', immediateRender: false }, 18.05);
+
+  tl.to('#b6-claim', { x: -160, opacity: 0, duration: 0.42, ease: 'power2.in' }, 19.52);
+  tl.to('#b6-chips', { x: 160, opacity: 0, duration: 0.42, ease: 'power2.in' }, 19.54);
+  tl.set('#beat-6', { autoAlpha: 0 }, 20.0);
+
+  /* ═══════════════ BEAT 7 (20.0s – 24.2s): ✦ SPECIAL MOMENT — CARD FLOAT 3D LIFT ═══════════════ */
+  // Soft directional emerald-blue lens leak ONCE at the signature 3D reveal
+  tl.fromTo('#leak', { x: 1400, y: -220, scale: 0.85, opacity: 0 },
+    { x: 260, y: 120, scale: 1.08, opacity: 0.72, duration: 0.55, ease: 'sine.inOut', immediateRender: false }, 19.75);
+  tl.to('#leak', { opacity: 0, x: -320, duration: 0.65, ease: 'sine.out' }, 20.3);
+
+  tl.set('#beat-7', { autoAlpha: 1 }, 19.92);
+  tl.fromTo('#dc-bg1', { opacity: 0, x: -240, scale: 0.88, rotateY: 16 },
+    { opacity: 0.65, x: -280, scale: 0.92, rotateY: 14, duration: 0.7, ease: 'power3.out', immediateRender: false }, 20.0);
+  tl.fromTo('#dc-bg2', { opacity: 0, x: 240, scale: 0.88, rotateY: -16 },
+    { opacity: 0.65, x: 280, scale: 0.92, rotateY: -14, duration: 0.7, ease: 'power3.out', immediateRender: false }, 20.08);
+
+  // BDO Titanium elevates cleanly in 3D perspective (rotateY -18 -> 0)
+  tl.fromTo('#b7-hero', { opacity: 0, y: 90, scale: 0.86, rotateY: -20, rotateX: 8 },
+    { opacity: 1, y: 0, scale: 1, rotateY: 0, rotateX: 0, duration: 0.92, ease: 'power4.out', immediateRender: false }, 20.08);
+  countNum($('#float-days'), 20.42, 0.88, 0, 52, n => `${n} Days`);
+  tl.fromTo('#b7-warn', { opacity: 0, y: 28, scale: 0.92 },
+    { opacity: 1, y: 0, scale: 1, duration: 0.52, ease: 'back.out(1.7)', immediateRender: false }, 21.05);
+
+  camTo(20.9, 1.1, 960, 525, 1.2);
+  camWide(23.5, 0.65);
+
+  // Recede card smoothly upward-left into depth for Beat 8
+  tl.to(['#dc-bg1', '#dc-bg2', '#b7-warn'], { opacity: 0, y: -30, duration: 0.42, ease: 'power2.in' }, 23.65);
+  tl.to('#b7-hero', { scale: 0.72, opacity: 0, y: -80, rotateY: 12, duration: 0.52, ease: 'power2.in' }, 23.72);
+  tl.set('#beat-7', { autoAlpha: 0 }, 24.28);
+
+  /* ═══════════════ BEAT 8 (24.2s – 27.0s): ONE AI PORTFOLIO CLARITY ═══════════════ */
+  tl.set('#beat-8', { autoAlpha: 1 }, 24.15);
+  inWords(c8LTxt, c8L, 24.25, { dur: 0.6, st: 0.085 });
+  tl.fromTo(['#ep-1', '#ep-2', '#ep-3', '#ep-4'], { opacity: 0, scale: 0.86 },
+    { opacity: 1, scale: 1, duration: 0.52, stagger: 0.09, ease: 'back.out(1.6)', immediateRender: false }, 24.65);
+
+  // Pills pull toward center to converge into official TenviIcon squircle
+  tl.to('#ep-1', { x: 460, y: 200, opacity: 0, scale: 0.4, duration: 0.5, ease: 'power2.in' }, 26.45);
+  tl.to('#ep-2', { x: -460, y: 180, opacity: 0, scale: 0.4, duration: 0.5, ease: 'power2.in' }, 26.47);
+  tl.to('#ep-3', { x: 420, y: -200, opacity: 0, scale: 0.4, duration: 0.5, ease: 'power2.in' }, 26.49);
+  tl.to('#ep-4', { x: -440, y: -210, opacity: 0, scale: 0.4, duration: 0.5, ease: 'power2.in' }, 26.51);
+  outUp(c8LTxt, c8L, 26.42, { dur: 0.4 });
+  tl.set('#beat-8', { autoAlpha: 0 }, 27.02);
+
+  /* ═══════════════ BEAT 9 (27.0s – 30.0s): OFFICIAL TENVIICON LOCKUP & LOOP ═══════════════ */
+  tl.set('#beat-9', { autoAlpha: 1 }, 26.92);
+  tl.fromTo('#tenvi-mark', { scale: 0.65, opacity: 0 },
+    { scale: 1, opacity: 1, duration: 0.62, ease: 'back.out(1.5)', immediateRender: false }, 26.96);
+  tl.to('#mark-ring', { strokeDashoffset: 0, duration: 0.68, ease: 'power3.inOut' }, 27.14);
+  tl.to('#mark-t', { strokeDashoffset: 0, duration: 0.5, ease: 'power3.out' }, 27.32);
+  tl.fromTo('#mark-dot', { opacity: 0, scale: 0.1 },
+    { opacity: 1, scale: 1, duration: 0.45, ease: 'back.out(2.4)', immediateRender: false }, 27.62);
+  tl.fromTo('#lockup-title', { opacity: 0, y: 24 },
+    { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out', immediateRender: false }, 27.75);
+  tl.fromTo('#lockup-sub', { opacity: 0, y: 18 },
+    { opacity: 1, y: 0, duration: 0.55, ease: 'power3.out', immediateRender: false }, 27.95);
+
+  // Subtle alive camera push right through 30.0s end frame
+  shot(27.5, 2.5, 1.055, 960, 540, 'sine.inOut');
+  tl.to({}, { duration: 0.01 }, DURATION);
+
+  /* ── 6. Responsive Viewport Fit, Deterministic Seek & Controls ── */
+  const stage = $('#stage');
+  const fit = () => {
+    const s = Math.min(innerWidth / W, innerHeight / H);
+    stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+  };
+  addEventListener('resize', fit);
+  fit();
+
+  const clock = $('#clock'), scrub = $('#scrub'), btnPlay = $('#btn-play');
+  let scrubbing = false;
+
+  (function loop() {
+    const t = tl.time();
+    render(t);
+    clock.textContent = t.toFixed(2) + 's';
+    if (!scrubbing) scrub.value = String((t / DURATION) * 1000);
+    requestAnimationFrame(loop);
+  })();
+
+  const togglePlay = () => {
+    if (tl.paused() || tl.progress() >= 1) {
+      if (tl.progress() >= 1) tl.progress(0);
+      tl.play();
+      btnPlay.textContent = 'Pause';
+    } else {
+      tl.pause();
+      btnPlay.textContent = 'Play';
+    }
+  };
+  btnPlay.onclick = togglePlay;
+  $('#btn-restart').onclick = () => { lastChimeId = -1; tl.pause(0); tl.play(); btnPlay.textContent = 'Pause'; };
+  scrub.addEventListener('pointerdown', () => { scrubbing = true; tl.pause(); btnPlay.textContent = 'Play'; });
+  addEventListener('pointerup', () => { scrubbing = false; });
+  scrub.addEventListener('input', () => { tl.pause(); tl.time((scrub.value / 1000) * DURATION); });
+  addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    if (/^[rR]$/.test(e.key)) { lastChimeId = -1; tl.pause(0); tl.play(); }
+    if (/^[hH]$/.test(e.key)) $('#ui').classList.toggle('on');
+    if (/^[mM]$/.test(e.key)) { isMuted = !isMuted; }
+  });
+  if (Q.has('debug')) $('#ui').classList.add('on');
+
+  tl.eventCallback('onComplete', () => {
+    lastChimeId = -1;
+    // Restore mutable dynamic labels cleanly before seamless replay
+    $('#cal-today-val').textContent = 'Pending';
+    $('#ocr-status').textContent = 'Drop receipt or statement';
+    $('#ocr-cta').style.background = '';
+    $('#ocr-cta-txt').textContent = 'Confirm & Log All';
+    tl.play(0);
+  });
+
+  const seek = t => {
+    tl.pause();
+    // Restore mutable DOM states accurately when scrubbing backwards
+    $('#cal-today-val').textContent = t >= 5.02 ? '+₱2,000' : 'Pending';
+    $('#ocr-status').textContent = t >= 8.2 && t < 10.72 ? '3 Line Items Verified' : 'Drop receipt or statement';
+    $('#ocr-cta').style.background = t >= 9.65 && t < 10.72 ? '#059669' : '';
+    $('#ocr-cta-txt').textContent = t >= 9.65 && t < 10.72 ? 'Logged to Ledger' : 'Confirm & Log All';
+    tl.time(t, false);
+    if (gsap.ticker.tick) gsap.ticker.tick();
+    render(t);
+  };
+  window.OPENER = { W, H, tl, DURATION, seek, ready: false };
+
+  document.fonts.ready.then(() => {
+    window.OPENER.ready = true;
+    if (!isClean) {
+      tl.play(0);
+    } else {
+      seek(0);
+    }
+  });
+})();
+</script>
+</body>
+</html>

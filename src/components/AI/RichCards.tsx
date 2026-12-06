@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   CheckCircle2,
   Undo2,
@@ -9,6 +10,7 @@ import {
   Tag,
   ArrowDownLeft,
   ArrowUpRight,
+  ArrowRight,
   Layers,
   Car,
   Receipt,
@@ -49,13 +51,13 @@ export function InlineSpendingChart({ categories, totalAmount }: InlineSpendingC
   let accumulatedPercent = 0;
 
   return (
-    <div className="mt-3 p-3.5 rounded-2xl bg-muted/40 border border-border/40 space-y-3">
+    <div className="mt-3.5 p-4 rounded-2xl bg-muted/50 shadow-card space-y-3.5">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-          <PieChart className="w-3.5 h-3.5 text-primary" />
+        <span className="text-[13px] font-bold text-foreground flex items-center gap-2">
+          <PieChart className="w-4 h-4 text-primary" />
           Spending Breakdown
         </span>
-        <span className="text-xs font-extrabold text-foreground">
+        <span className="num text-[15px] font-extrabold text-foreground">
           ₱{totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
         </span>
       </div>
@@ -90,7 +92,7 @@ export function InlineSpendingChart({ categories, totalAmount }: InlineSpendingC
                   strokeDashoffset={strokeDashoffset}
                   fill="transparent"
                   strokeLinecap="round"
-                  className="transition-all duration-300"
+                  className="transition-[stroke-dashoffset] duration-300"
                 />
               );
             })}
@@ -98,19 +100,19 @@ export function InlineSpendingChart({ categories, totalAmount }: InlineSpendingC
         </div>
 
         {/* Legend */}
-        <div className="flex-1 space-y-1.5 text-2xs min-w-0">
+        <div className="flex-1 space-y-2 text-[13px] min-w-0">
           {categories.map((cat, idx) => {
             const pct = Math.round((cat.amount / totalAmount) * 100);
             return (
               <div key={idx} className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0 truncate">
+                <div className="flex items-center gap-2 min-w-0 truncate">
                   <span
-                    className="size-2 rounded-full shrink-0"
+                    className="size-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: cat.color }}
                   />
                   <span className="text-foreground font-medium truncate">{cat.name}</span>
                 </div>
-                <span className="text-muted-foreground font-semibold shrink-0">{pct}%</span>
+                <span className="num text-muted-foreground font-semibold shrink-0">{pct}%</span>
               </div>
             );
           })}
@@ -141,42 +143,42 @@ export function SingleTransactionCard({
   const isExpense = transaction.kind === 'expense';
 
   return (
-    <div className="mt-3 p-3.5 rounded-2xl bg-card border border-border/50 shadow-xs space-y-2.5">
+    <div className="mt-3.5 p-4 rounded-2xl bg-card shadow-card space-y-3">
       {/* Header Pill: Logged · Category · PaymentMethod · ₱Amount */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <span
-          className={`text-2xs font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
+          className={`text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5 ${
             isExpense
               ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
               : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
           }`}
         >
           {isExpense ? (
-            <ArrowDownLeft className="w-3 h-3" />
+            <ArrowDownLeft className="w-3.5 h-3.5" />
           ) : (
-            <ArrowUpRight className="w-3 h-3" />
+            <ArrowUpRight className="w-3.5 h-3.5" />
           )}
           Logged · {transaction.categoryName || 'General'} ·{' '}
           {transaction.paymentMethod?.replace('_', ' ') || 'Cash'}
         </span>
 
-        <span className="text-xs font-black text-foreground">
+        <span className="num text-base font-extrabold text-foreground">
           ₱{transaction.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
         </span>
       </div>
 
       {/* Note and Details */}
-      <div className="space-y-1 text-2xs text-muted-foreground">
+      <div className="space-y-1.5 text-[13px] text-muted-foreground">
         {transaction.note && (
-          <div className="flex items-center gap-1.5">
-            <Tag className="w-3 h-3 text-muted-foreground shrink-0" />
-            <span className="text-foreground font-medium truncate">{transaction.note}</span>
+          <div className="flex items-center gap-2">
+            <Tag className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+            <span className="text-foreground font-semibold truncate">{transaction.note}</span>
           </div>
         )}
 
         {(transaction.creditCardName || transaction.savingsName) && (
-          <div className="flex items-center gap-1.5">
-            <Wallet className="w-3 h-3 text-muted-foreground shrink-0" />
+          <div className="flex items-center gap-2">
+            <Wallet className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
             <span className="truncate">
               {transaction.creditCardName && `Card: ${transaction.creditCardName}`}
               {transaction.savingsName && `Vault: ${transaction.savingsName}`}
@@ -184,45 +186,65 @@ export function SingleTransactionCard({
           </div>
         )}
 
-        <div className="flex items-center gap-1.5">
-          <Calendar className="w-3 h-3 text-muted-foreground shrink-0" />
-          <span>{transaction.occurredOn}</span>
+        {(transaction.propertyName || transaction.propertyId) && (
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Car className="w-4 h-4 text-primary shrink-0" />
+              <span className="font-semibold text-foreground truncate">
+                {transaction.propertyName || 'Linked Asset'}
+              </span>
+            </div>
+            {transaction.propertyId && (
+              <Link
+                href={`/dashboard/properties/${transaction.propertyId}`}
+                className="motion-surface inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-lightprimary hover:bg-primary/15 text-xs font-semibold text-primary shrink-0 transition-colors"
+              >
+                Asset Ledger
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )}
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
+          <Calendar className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+          <span className="num">{transaction.occurredOn}</span>
         </div>
       </div>
 
       {/* Action / Undo Bar */}
-      <div className="pt-1 flex items-center justify-between border-t border-border/30">
+      <div className="pt-2.5 mt-1 rounded-xl bg-muted/40 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
         {isUndone ? (
-          <span className="text-2xs font-semibold text-muted-foreground italic">
-            Transaction undone & removed
+          <span className="text-xs font-semibold text-muted-foreground italic">
+            Transaction undone &amp; removed
           </span>
         ) : (
           <>
-            <span className="text-2xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3" />
-              Saved to Ledger
+            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {transaction.propertyName ? `Saved to ${transaction.propertyName} Ledger` : 'Saved to Ledger'}
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 ml-auto">
               {onEdit && (
                 <Button
                   type="button"
                   variant="ghost"
-                  size="xs"
+                  size="sm"
                   onClick={onEdit}
-                  className="h-7 text-2xs font-semibold rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="h-8 min-h-8 px-2.5 text-xs font-semibold rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   Edit
                 </Button>
               )}
               <Button
                 type="button"
-                variant="outline"
-                size="xs"
+                variant="soft"
+                size="sm"
                 onClick={onUndo}
                 disabled={isUndoing}
-                className="h-7 text-2xs font-semibold rounded-lg gap-1 cursor-pointer"
+                className="h-8 min-h-8 px-3 text-xs font-semibold rounded-lg gap-1.5 cursor-pointer"
               >
-                {isUndoing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Undo2 className="w-3 h-3" />}
+                {isUndoing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Undo2 className="w-3.5 h-3.5" />}
                 Undo
               </Button>
             </div>
@@ -253,29 +275,42 @@ export function MultiTransactionCard({
   const first = transactions[0];
 
   return (
-    <div className="mt-3 p-3.5 rounded-2xl bg-card border border-border/50 shadow-xs space-y-2.5">
-      <div className="flex items-center justify-between">
-        <span className="text-2xs font-bold px-2 py-0.5 rounded-full flex items-center gap-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-          <Layers className="w-3 h-3" />
+    <div className="mt-3.5 p-4 rounded-2xl bg-card shadow-card space-y-3">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <Layers className="w-3.5 h-3.5" />
           Multi-Day Batch ({transactions.length} entries)
         </span>
-        <span className="text-xs font-black text-foreground">
+        <span className="num text-base font-extrabold text-foreground">
           ₱{total.toLocaleString('en-US', { minimumFractionDigits: 2 })}
         </span>
       </div>
 
-      <div className="space-y-1 text-2xs text-muted-foreground">
-        {first.propertyName && (
-          <div className="flex items-center gap-1.5">
-            <Car className="w-3 h-3 text-muted-foreground" />
-            <span className="font-semibold text-foreground">{first.propertyName}</span>
+      <div className="space-y-2 text-[13px] text-muted-foreground">
+        {(first.propertyName || first.propertyId) && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Car className="w-4 h-4 text-primary shrink-0" />
+              <span className="font-semibold text-foreground truncate">
+                {first.propertyName || 'Linked Asset'}
+              </span>
+            </div>
+            {first.propertyId && (
+              <Link
+                href={`/dashboard/properties/${first.propertyId}`}
+                className="motion-surface inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-lightprimary hover:bg-primary/15 text-xs font-semibold text-primary shrink-0 transition-colors"
+              >
+                Asset Ledger
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )}
           </div>
         )}
-        <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto pt-1">
+        <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pt-0.5">
           {transactions.map((tx) => (
             <span
               key={tx.id}
-              className="text-3xs font-semibold bg-muted px-2 py-0.5 rounded-md text-foreground"
+              className="num text-xs font-semibold bg-muted px-2.5 py-1 rounded-lg text-foreground"
             >
               {tx.occurredOn}
             </span>
@@ -283,26 +318,26 @@ export function MultiTransactionCard({
         </div>
       </div>
 
-      <div className="pt-1 flex items-center justify-between border-t border-border/30">
+      <div className="pt-2.5 mt-1 rounded-xl bg-muted/40 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
         {isUndone ? (
-          <span className="text-2xs font-semibold text-muted-foreground italic">
+          <span className="text-xs font-semibold text-muted-foreground italic">
             All entries undone
           </span>
         ) : (
           <>
-            <span className="text-2xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3" />
+            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5" />
               Saved to Property Ledger
             </span>
             <Button
               type="button"
-              variant="outline"
-              size="xs"
+              variant="soft"
+              size="sm"
               onClick={onUndoAll}
               disabled={isUndoing}
-              className="h-7 text-2xs font-semibold rounded-lg gap-1 cursor-pointer"
+              className="h-8 min-h-8 px-3 text-xs font-semibold rounded-lg gap-1.5 cursor-pointer ml-auto"
             >
-              {isUndoing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Undo2 className="w-3 h-3" />}
+              {isUndoing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Undo2 className="w-3.5 h-3.5" />}
               Undo All ({transactions.length})
             </Button>
           </>
@@ -558,17 +593,17 @@ export function PhotoReviewCard({
   };
 
   return (
-    <div className="mt-3 p-4 rounded-2xl bg-card border border-border/50 shadow-xs space-y-3.5">
-      <div className="flex items-center justify-between pb-1 border-b border-border/30">
-        <div className="flex items-center gap-2">
-          <div className="size-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-            <Receipt className="w-4 h-4" />
+    <div className="mt-3.5 p-4 rounded-2xl bg-card shadow-card space-y-4">
+      <div className="flex items-center justify-between pb-1">
+        <div className="flex items-center gap-2.5">
+          <div className="size-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <Receipt className="w-4.5 h-4.5" />
           </div>
           <div>
-            <span className="text-xs font-bold text-foreground block">
+            <span className="text-sm font-bold text-foreground block">
               Photo Review ({items.length} {items.length === 1 ? 'item' : 'items'})
             </span>
-            <span className="text-2xs text-muted-foreground block">
+            <span className="text-xs text-muted-foreground block">
               {isSaved || items.length === 0
                 ? 'All items recorded'
                 : 'Review line items or select borrowers'}
@@ -577,8 +612,8 @@ export function PhotoReviewCard({
         </div>
         {items.length > 0 && (
           <div className="text-right">
-            <span className="text-3xs uppercase font-bold text-muted-foreground block">Total</span>
-            <span className="text-sm font-black text-foreground">
+            <span className="text-[11px] font-semibold text-muted-foreground block">Total</span>
+            <span className="num text-base font-extrabold text-foreground">
               ₱{total.toLocaleString('en-US', { minimumFractionDigits: 2 })}
             </span>
           </div>
@@ -586,17 +621,17 @@ export function PhotoReviewCard({
       </div>
 
       {/* Account Connection Question & Dropdown (Applied once for all parsed transactions) */}
-      <div className="p-3 rounded-xl bg-muted/60 border border-border/40 space-y-2">
-        <div className="flex items-center justify-between">
+      <div className="p-3.5 rounded-xl bg-muted/60 space-y-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <label
             htmlFor="batch-payment-account-select"
-            className="text-xs font-bold text-foreground flex items-center gap-1.5"
+            className="text-[13px] font-bold text-foreground flex items-center gap-1.5"
           >
             <CreditCard className="w-4 h-4 text-primary" />
-            <span>Connect to Card or Cash:</span>
+            <span>Connect to Card or Cash</span>
           </label>
-          <span className="text-3xs text-muted-foreground font-semibold">
-            Applied to all {items.length} {items.length === 1 ? 'item' : 'items'}
+          <span className="text-xs text-muted-foreground font-semibold">
+            All {items.length} {items.length === 1 ? 'item' : 'items'}
           </span>
         </div>
 
@@ -605,7 +640,7 @@ export function PhotoReviewCard({
           value={currentBatchAccount}
           onChange={(e) => handleBatchAccountChange(e.target.value)}
           disabled={isSaved || isSavingAll}
-          className="w-full h-9 px-3 rounded-lg bg-card text-xs font-semibold text-foreground border border-border/50 focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-2xs"
+          className="w-full h-10 px-3 rounded-xl bg-card text-[13px] font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-2xs"
         >
           <option value="cash">💵 Cash / Wallet</option>
           {availableCards.length > 0 && (
@@ -621,36 +656,36 @@ export function PhotoReviewCard({
       </div>
 
       {/* Items list */}
-      <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+      <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
         {items.map((item) => {
           const dupCheck = checkParsedItemDuplicate(item, items, recentTransactions);
 
           return (
             <div
               key={item.id}
-              className={`p-3 rounded-xl bg-muted/40 border space-y-2 transition-colors ${
-                dupCheck.isDuplicate ? 'border-amber-500/40 bg-amber-500/5' : 'border-border/30'
+              className={`p-3.5 rounded-xl space-y-2.5 transition-colors ${
+                dupCheck.isDuplicate ? 'bg-amber-500/10' : 'bg-muted/50'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-xs font-bold text-foreground truncate">{item.title}</span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-bold text-foreground truncate">{item.title}</span>
                     {dupCheck.isDuplicate && (
                       <span
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-3xs font-bold bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 shrink-0"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-700 dark:text-amber-400 shrink-0"
                         title={dupCheck.reason || 'Duplicate: same date, amount, card, and title'}
                       >
-                        <AlertTriangle className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400" />
+                        <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                         Duplicate
                       </span>
                     )}
                   </div>
 
                   {/* Transaction Date Display & Adjustment */}
-                  <div className="flex items-center gap-1.5 mt-1.5 text-2xs text-muted-foreground font-medium flex-wrap">
+                  <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground font-medium flex-wrap">
                     <span className="flex items-center gap-1 shrink-0">
-                      <Calendar className="w-3 h-3 text-primary shrink-0" />
+                      <Calendar className="w-3.5 h-3.5 text-primary shrink-0" />
                       <span>Date:</span>
                     </span>
                     <input
@@ -658,17 +693,17 @@ export function PhotoReviewCard({
                       value={formatInputDate(item.date)}
                       onChange={(e) => onUpdateItem(item.id, { date: e.target.value })}
                       disabled={isSaved}
-                      className="h-6 px-1.5 py-0.5 rounded bg-card text-foreground font-semibold text-2xs border border-border/40 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer disabled:cursor-not-allowed disabled:bg-transparent"
+                      className="h-8 px-2 py-1 rounded-lg bg-card text-foreground font-semibold text-xs focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer disabled:cursor-not-allowed disabled:bg-transparent shadow-2xs"
                       title="Transaction date"
                     />
-                    <span className="text-3xs text-muted-foreground/75 hidden sm:inline">
+                    <span className="text-xs text-muted-foreground/80 hidden sm:inline">
                       ({formatDisplayDate(item.date)})
                     </span>
                   </div>
                 </div>
 
                 <div className="text-right shrink-0">
-                  <span className="text-xs font-black text-foreground">
+                  <span className="num text-sm font-extrabold text-foreground">
                     ₱{Number(item.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                   </span>
                 </div>
@@ -676,21 +711,21 @@ export function PhotoReviewCard({
 
               {/* Duplicate Warning Sign & Explanatory Notice */}
               {dupCheck.isDuplicate && (
-                <div className="flex items-start gap-1.5 text-3xs font-medium text-amber-800 dark:text-amber-300 bg-amber-500/10 px-2 py-1.5 rounded-lg border border-amber-500/20">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                  <span className="leading-tight">{dupCheck.reason}</span>
+                <div className="flex items-start gap-2 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-500/15 px-3 py-2 rounded-lg">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <span className="leading-snug">{dupCheck.reason}</span>
                 </div>
               )}
 
               {/* Type selector: Expense vs Receivable */}
-              <div className="flex items-center gap-1.5 text-2xs pt-1">
+              <div className="flex items-center gap-2 text-xs pt-0.5">
                 <button
                   type="button"
                   onClick={() => onUpdateItem(item.id, { type: 'expense', borrowerName: undefined })}
-                  className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
+                  className={`motion-surface px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
                     item.type === 'expense'
-                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 font-bold'
-                      : 'text-muted-foreground hover:bg-muted'
+                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 font-bold shadow-2xs'
+                      : 'bg-card/60 text-muted-foreground hover:bg-card'
                   }`}
                 >
                   Expense
@@ -698,10 +733,10 @@ export function PhotoReviewCard({
                 <button
                   type="button"
                   onClick={() => onUpdateItem(item.id, { type: 'receivable' })}
-                  className={`px-2 py-0.5 rounded-md font-semibold cursor-pointer ${
+                  className={`motion-surface px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
                     item.type === 'receivable'
-                      ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold'
-                      : 'text-muted-foreground hover:bg-muted'
+                      ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold shadow-2xs'
+                      : 'bg-card/60 text-muted-foreground hover:bg-card'
                   }`}
                 >
                   Receivable
@@ -714,7 +749,7 @@ export function PhotoReviewCard({
                   <select
                     value={item.borrowerName || ''}
                     onChange={(e) => onUpdateItem(item.id, { borrowerName: e.target.value })}
-                    className="w-full h-8 px-2 rounded-lg bg-card text-2xs font-medium border border-border/40 text-foreground"
+                    className="w-full h-10 px-3 rounded-xl bg-card text-[13px] font-medium text-foreground shadow-2xs focus:outline-none focus:ring-2 focus:ring-ring"
                   >
                     <option value="">Select Borrower / Property</option>
                     {allAvailableBorrowers.map((b) => (
@@ -728,26 +763,28 @@ export function PhotoReviewCard({
               )}
 
               {!isSaved && (
-                <div className="pt-1 flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => onDiscardSingle(item.id)}
-                    className="text-2xs font-semibold text-muted-foreground hover:text-rose-600 cursor-pointer flex items-center gap-1"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    Discard
-                  </button>
+                <div className="pt-1 flex items-center justify-between gap-2">
                   <Button
                     type="button"
-                    size="xs"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onDiscardSingle(item.id)}
+                    className="h-8 min-h-8 px-2.5 text-xs font-semibold text-muted-foreground hover:text-rose-600 cursor-pointer flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Discard
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
                     onClick={() => onSaveSingle(item)}
                     disabled={savingSingleId === item.id || (item.type === 'receivable' && !item.borrowerName)}
-                    className="h-7 text-2xs font-bold rounded-lg gap-1 cursor-pointer"
+                    className="h-8 min-h-8 px-3.5 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
                   >
                     {savingSingleId === item.id ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <Check className="w-3 h-3" />
+                      <Check className="w-3.5 h-3.5" />
                     )}
                     Save Item
                   </Button>
@@ -759,40 +796,40 @@ export function PhotoReviewCard({
       </div>
 
       {/* Action Footer */}
-      <div className="pt-2 flex items-center justify-between border-t border-border/30">
+      <div className="pt-2.5 px-3 py-2 rounded-xl bg-muted/40 flex items-center justify-between gap-2 flex-wrap">
         {isSaved || items.length === 0 ? (
-          <span className="text-2xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            All items confirmed & saved
+          <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+            <CheckCircle2 className="w-4 h-4" />
+            All items confirmed &amp; saved
           </span>
         ) : (
           <>
             <Button
               type="button"
               variant="ghost"
-              size="xs"
+              size="sm"
               onClick={onDiscardAll}
               disabled={isSavingAll}
-              className="text-2xs text-muted-foreground hover:text-foreground cursor-pointer"
+              className="h-9 min-h-9 text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
             >
               Discard All ({items.length})
             </Button>
             {items.length > 1 && (
               <Button
                 type="button"
-                size="xs"
+                size="sm"
                 onClick={onSaveAll}
                 disabled={isSavingAll || items.some((it) => it.type === 'receivable' && !it.borrowerName)}
-                className="h-8 px-3 text-2xs font-bold rounded-xl gap-1.5 cursor-pointer shadow-xs"
+                className="h-9 min-h-9 px-4 text-xs font-bold rounded-xl gap-1.5 cursor-pointer shadow-card ml-auto"
               >
                 {isSavingAll ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                     Saving All...
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <CheckCircle2 className="w-4 h-4" />
                     Save All ({items.length})
                   </>
                 )}

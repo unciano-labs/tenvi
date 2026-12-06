@@ -53,6 +53,7 @@ export default async function TransactionsPage() {
       credit_card:bili_credit_cards(*),
       savings:savings_id(*),
       transfer_to_savings:transfer_to_savings_id(*),
+      property:bili_properties(id, name, property_type),
       loan:bili_loans(id, contact:bili_contacts(name))
     `)
     .eq('website_id', WEBSITE_ID)

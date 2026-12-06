@@ -3,8 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import {
   fetchUserFinancialContext,
   buildGeminiChatPrompt,
-  commitAITransaction,
-  commitAIMultipleTransactions,
+  processResolvedGeminiTransaction,
   executeFallbackLocalChat,
 } from '@/lib/ai/financialContext';
 import { retrieveRagFinancialContext } from '@/lib/ai/ragRetriever';
@@ -284,107 +283,41 @@ export async function POST(request: Request) {
                     latencyMs,
                   });
 
-                  // If user didn't get streamed reply tokens (e.g. key was named differently), stream it now
-                  const finalReply = parsedResult.reply || extractor.getReply();
-                  if (!extractor.isDone() && finalReply && extractor.getReply().length < finalReply.length) {
-                    const remaining = finalReply.slice(extractor.getReply().length);
-                    await simulateStreamText(remaining, (delta) => {
-                      sendEvent('delta', { text: delta, chunk: delta });
-                    }, 10);
-                  }
-
-                  // Handle Transaction Insertion if complete
+                  // Handle Transaction Insertion / Asset Clarification via shared deterministic resolver
+                  let finalReply = parsedResult.reply || extractor.getReply();
+                  let finalQuickReplies: string[] = parsedResult.quickReplies || [];
                   let savedTransaction: any = null;
                   let savedTransactions: any[] | null = null;
                   let updatedPending: any = null;
 
                   if (
                     parsedResult.intent === 'log_multiple_transactions' ||
+                    parsedResult.intent === 'log_transaction' ||
                     (Array.isArray(parsedResult.transactions) && parsedResult.transactions.length > 0)
                   ) {
-                    const txList = Array.isArray(parsedResult.transactions) ? parsedResult.transactions : [];
-                    if (txList.length > 0) {
-                      const itemsToCommit = txList.map((item: any) => ({
-                        kind: (item.kind || 'income') as 'expense' | 'income',
-                        amount: Number(item.amount || 0),
-                        categoryId: item.categoryId || null,
-                        paymentMethod: item.paymentMethod || 'cash',
-                        creditCardId: item.paymentMethod === 'credit_card' ? item.creditCardId || null : null,
-                        savingsId: item.savingsId || null,
-                        propertyId: item.propertyId || null,
-                        occurredOn: item.occurredOn || ctx.todayISO,
-                        note: item.note || 'Asset Daily Boundary',
-                        creditCardName: item.creditCardName || null,
-                        savingsName: item.savingsName || null,
-                        propertyName: item.propertyName || null,
-                        categoryName: item.categoryName || 'Asset Revenue',
-                      }));
-
-                      savedTransactions = await commitAIMultipleTransactions({
-                        supabase,
-                        userId: user.id,
-                        transactions: itemsToCommit,
-                      });
-                    }
-                  } else if (parsedResult.intent === 'log_transaction') {
-                    const tx = parsedResult.transaction || {};
-                    const missing = Array.isArray(parsedResult.missingFields)
-                      ? parsedResult.missingFields
-                      : [];
-
-                    if (missing.length > 0) {
-                      updatedPending = {
-                        kind: tx.kind || pendingState?.kind || 'expense',
-                        amount: tx.amount != null ? Number(tx.amount) : pendingState?.amount,
-                        paymentMethod: tx.paymentMethod || pendingState?.paymentMethod,
-                        creditCardId: tx.creditCardId || pendingState?.creditCardId,
-                        creditCardName: tx.creditCardName || pendingState?.creditCardName,
-                        savingsId: tx.savingsId || pendingState?.savingsId,
-                        savingsName: tx.savingsName || pendingState?.savingsName,
-                        propertyId: tx.propertyId || pendingState?.propertyId,
-                        propertyName: tx.propertyName || pendingState?.propertyName,
-                        categoryId: tx.categoryId || pendingState?.categoryId,
-                        categoryName: tx.categoryName || pendingState?.categoryName,
-                        occurredOn: tx.occurredOn || pendingState?.occurredOn || ctx.todayISO,
-                        note: tx.note || pendingState?.note || 'Transaction',
-                        missingFields: missing,
-                        confidence: 0.95,
-                      };
-                    } else {
-                      // All essential fields satisfied: Commit to DB!
-                      const finalKind = tx.kind || 'expense';
-                      const finalAmount = Number(tx.amount || 0);
-                      const finalPaymentMethod = tx.paymentMethod || 'cash';
-                      const finalDate = tx.occurredOn || ctx.todayISO;
-                      const finalNote = tx.note || (finalKind === 'expense' ? 'Expense' : 'Income');
-                      const finalCardId = finalPaymentMethod === 'credit_card' ? tx.creditCardId || null : null;
-                      const finalSavingsId = tx.savingsId || null;
-                      const finalPropertyId = tx.propertyId || null;
-                      const finalCategoryId = tx.categoryId || null;
-
-                      savedTransaction = await commitAITransaction({
-                        supabase,
-                        userId: user.id,
-                        kind: finalKind,
-                        amount: finalAmount,
-                        categoryId: finalCategoryId,
-                        paymentMethod: finalPaymentMethod,
-                        creditCardId: finalCardId,
-                        savingsId: finalSavingsId,
-                        propertyId: finalPropertyId,
-                        occurredOn: finalDate,
-                        note: finalNote,
-                        creditCardName: tx.creditCardName,
-                        savingsName: tx.savingsName,
-                        propertyName: tx.propertyName,
-                        categoryName: tx.categoryName,
-                      });
-                    }
+                    const resolved = await processResolvedGeminiTransaction({
+                      parsedResult,
+                      message: trimmedMessage,
+                      ctx,
+                      pendingState,
+                      supabase,
+                      userId: user.id,
+                    });
+                    finalReply = resolved.reply;
+                    finalQuickReplies = resolved.quickReplies;
+                    updatedPending = resolved.pendingState;
+                    savedTransaction = resolved.transaction;
+                    savedTransactions = resolved.transactions;
+                  } else if (!extractor.isDone() && finalReply && extractor.getReply().length < finalReply.length) {
+                    const remaining = finalReply.slice(extractor.getReply().length);
+                    await simulateStreamText(remaining, (delta) => {
+                      sendEvent('delta', { text: delta, chunk: delta });
+                    }, 10);
                   }
 
                   await sendEvent('done', {
                     reply: finalReply,
-                    quickReplies: parsedResult.quickReplies || [],
+                    quickReplies: finalQuickReplies,
                     pendingState: updatedPending,
                     transaction: savedTransaction,
                     transactions: savedTransactions,

@@ -3,13 +3,19 @@ import {
   parseFinancialInput,
   mergePendingFinancialState,
   formatFriendlyDate,
+  formatDateISO,
+  parseDateExpression,
+  parseDateRangeExpression,
+  matchPropertyFromText,
+  matchCategory,
+  getManilaNowDate,
   ParsedFinancialIntent,
   AvailableCategory,
   AvailableCreditCard,
   AvailableSavingsAccount,
   AvailableProperty,
 } from '@/lib/ai/financialParser';
-import { calculateOptimalCardToSwipe } from '@/lib/finance/calculations';
+import { calculateOptimalCardToSwipe, getTodayManilaString } from '@/lib/finance/calculations';
 import { isClearlyOffTopic, hasFinancialOrTenviRelevance } from '@/lib/ai/guardrails';
 import { revalidatePath } from 'next/cache';
 
@@ -72,8 +78,9 @@ export async function fetchUserFinancialContext(
   supabase: any,
   userId: string
 ): Promise<UserFinancialContext> {
-  const now = new Date();
-  const startOfMonthISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const todayISO = getTodayManilaString();
+  const manilaNow = getManilaNowDate();
+  const startOfMonthISO = `${todayISO.slice(0, 7)}-01`;
 
   const [categoriesRes, cardsRes, savingsRes, transactionsRes, loansRes, splitsRes, propertiesRes, recentTransactionsRes, contactsRes] = await Promise.all([
     supabase
@@ -98,7 +105,9 @@ export async function fetchUserFinancialContext(
       .select('id, kind, amount, occurred_on, payment_method, credit_card_id, savings_id, property_id, note')
       .eq('website_id', WEBSITE_ID)
       .eq('user_id', userId)
-      .gte('occurred_on', startOfMonthISO),
+      .is('deleted_at', null)
+      .gte('occurred_on', startOfMonthISO)
+      .lte('occurred_on', todayISO),
     supabase
       .from('bili_loans')
       .select(`
@@ -137,7 +146,8 @@ export async function fetchUserFinancialContext(
       .select('id, name, property_type, identifier, expected_income_daily, expected_income_monthly, status')
       .eq('website_id', WEBSITE_ID)
       .eq('user_id', userId)
-      .eq('status', 'active'),
+      .is('deleted_at', null)
+      .neq('status', 'sold'),
     supabase
       .from('bili_transactions')
       .select(`
@@ -154,6 +164,7 @@ export async function fetchUserFinancialContext(
       `)
       .eq('website_id', WEBSITE_ID)
       .eq('user_id', userId)
+      .is('deleted_at', null)
       .order('occurred_on', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(50),
@@ -206,7 +217,7 @@ export async function fetchUserFinancialContext(
   for (const tx of rawTransactions) {
     if (tx.kind === 'income') {
       totalIncomeThisMonth += Number(tx.amount || 0);
-    } else {
+    } else if (tx.kind === 'expense') {
       totalSpentThisMonth += Number(tx.amount || 0);
     }
   }
@@ -254,7 +265,7 @@ export async function fetchUserFinancialContext(
   const totalReceivables = totalLoanReceivables + totalSplitReceivables;
   const totalPayables = 0;
 
-  const optimalCardResult = calculateOptimalCardToSwipe(rawCards, rawTransactions, rawLoans, now);
+  const optimalCardResult = calculateOptimalCardToSwipe(rawCards, rawTransactions, rawLoans, manilaNow);
   const bestCardInfo = optimalCardResult.bestCard
     ? `${optimalCardResult.bestCard.card.name} (${optimalCardResult.bestCard.floatDays} interest-free float days until ${formatFriendlyDate(optimalCardResult.bestCard.paymentDueDate)})`
     : 'No active credit cards registered yet';
@@ -266,8 +277,7 @@ export async function fetchUserFinancialContext(
       ? '6+'
       : '0.0';
 
-  const todayISO = now.toISOString().split('T')[0];
-  const currentYear = now.getFullYear();
+  const currentYear = manilaNow.getFullYear();
 
   const cardsContext = rawCards.map((c: any) => {
     const match = optimalCardResult.rankedCards.find((r: any) => r.card?.id === c.id);
@@ -373,22 +383,29 @@ USER LIVE FINANCIAL CONTEXT:
   * Active Loans / Money Lent Breakdown (${ctx.activeLoansList.length} items): ${JSON.stringify(ctx.activeLoansList)}
   * Unpaid Bill Splits Breakdown (${ctx.activeSplitsList.length} items): ${JSON.stringify(ctx.activeSplitsList)}
   * Active Payables (Debts owed): ₱${ctx.totalPayables.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-${ctx.recentTransactions && ctx.recentTransactions.length > 0 ? `- Recent 10 Transactions in Ledger:\n${ctx.recentTransactions.map((t, idx) => `  ${idx + 1}. [${t.occurredOn}] ${t.kind.toUpperCase()} ₱${t.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} | ${t.categoryName || 'General'} | ${t.cardName || t.paymentMethod} | Note: "${t.note}"`).join('\n')}` : ''}
+${ctx.recentTransactions && ctx.recentTransactions.length > 0 ? `- Recent 10 Transactions in Ledger:\n${ctx.recentTransactions.map((t, idx) => `  ${idx + 1}. [${t.occurredOn}] ${t.kind.toUpperCase()} ₱${t.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} | ${t.categoryName || 'General'} | ${t.cardName || t.paymentMethod}${t.propertyName ? ` | Asset: ${t.propertyName}` : ''} | Note: "${t.note}"`).join('\n')}` : ''}
 ${ragContext ? `\n${ragContext}\n` : ''}
 
 YOUR RESPONSIBILITIES:
 1. Determine the user's INTENT:
-   - "log_transaction": User wants to record a single transaction (expense, income, bill, swipe, purchase, deposit).
-   - "log_multiple_transactions": User wants to record multi-day entries (e.g. logging income/daily boundary of a property or asset like Toyota Vios over multiple dates or a date range).
-   - "financial_query": User asks a question about their spending, best card to swipe, due dates, emergency runway, savings, loans, or wealth advice.
+   - "log_transaction": User wants to record a single transaction (expense, income, asset boundary/revenue, asset expense, bill, swipe, purchase, deposit).
+   - "log_multiple_transactions": User wants to record multi-day entries (e.g. logging income/daily boundary of a property or asset like Toyota Vios or Limo Green over multiple dates or a date range).
+   - "financial_query": User asks a question about their spending, asset earnings, best card to swipe, due dates, emergency runway, savings, loans, or wealth advice.
    - "greeting_or_help": User says hello, asks what you can do, or asks for sample prompts.
    - "out_of_bounds": User asks anything outside of Tenvi or personal finance (coding, science, pop culture, general trivia, recipes, etc.).
 
-2. MULTI-DAY LOGGING & VEHICLE/PROPERTY DAILY BOUNDARY:
-   * When user asks to log income or daily boundary for an asset or property (e.g. "Toyota Vios", "Vios", or plate/identifier):
-     - Identify the property in "Registered Properties & Assets".
-     - If no explicit amount is given, ALWAYS use its registered daily boundary rate "expected_income_daily" (e.g. 1000 for Toyota Vios).
-     - Default paymentMethod is "cash" and kind is "income" for vehicle daily boundary.
+2. SINGLE-DAY & MULTI-DAY ASSET / PROPERTY INCOME & BOUNDARY LOGGING:
+   * Whenever the user logs boundary, rental income, earnings, remittance, or expenses for an asset/property in "Registered Properties & Assets" (e.g. "Limo Green", "Toyota Vios", "Vios", plate/identifier):
+     - ALWAYS match the property from "Registered Properties & Assets" and populate BOTH "propertyId": property.id AND "propertyName": property.name (NEVER invent an ID; use exact UUID from context or null).
+     - Default kind is "income" for boundary/kita/rental/earnings (or "expense" if clearly repair/gas/maintenance/paid).
+     - Default paymentMethod is "cash" for asset boundary/income if not specified (unless user says GCash, Maya, bank transfer, or a savings account).
+     - If no explicit amount is given for asset income, use its registered daily boundary rate "expected_income_daily" if > 0; otherwise "amount" is MISSING.
+     - CRITICAL DATE REQUIREMENT FOR ASSET LOGGING:
+       * If the user does NOT specify a date or date range (for example: "log 2k boundary for limo green" with no "today", "yesterday", "Dec 5", or date range), DO NOT default "occurredOn" to today!
+       * Instead, set "transaction.occurredOn": null, add "occurredOn" to "missingFields", politely ask the user what date it covers in "reply", and provide helpful "quickReplies" like ["Today", "Yesterday", "2 days ago"].
+       * Only commit without asking when a date IS given (e.g. "today", "yesterday", "Dec 5") or was already answered in the previous turn.
+     - If user says "boundary" or asset income without naming which asset, add "propertyId" to "missingFields", ask which asset it is for, and list registered asset names in "quickReplies".
+   * For multi-day date ranges (e.g. "from last week until yesterday", "last 5 days", "from Dec 1 to Dec 3"):
      - Parse the requested date range relative to Today's Date (${ctx.todayISO}):
        * "from last week until yesterday" / "from lastweek until yesterday": 7 consecutive days starting 7 days before today up to yesterday.
        * "from last week until today" / "from lastweek until today": 8 consecutive days starting 7 days before today up to today (${ctx.todayISO}).
@@ -397,19 +414,14 @@ YOUR RESPONSIBILITIES:
      - Set intent: "log_multiple_transactions".
      - In "transactions" array, create one item for EACH day in the date range with:
        * "kind": "income"
-       * "amount": expected_income_daily (e.g. 1000)
-       * "paymentMethod": "cash"
+       * "amount": explicit daily amount or property.expected_income_daily
+       * "paymentMethod": "cash" (or user's specified method)
        * "propertyId": property.id
        * "propertyName": property.name
        * "occurredOn": "YYYY-MM-DD"
        * "note": property.name + " Daily Boundary"
        * "categoryName": "Asset Revenue"
-     - Set "reply" to an enthusiastic, markdown-rich confirmation detailing:
-       * Number of daily boundary entries recorded
-       * Daily boundary rate (e.g. ₱1,000.00/day)
-       * Total income recorded (e.g. ₱7,000.00)
-       * Date range covered
-       * Confirmation that all entries are linked directly to the property's digital ledger.
+     - Set "reply" confirming number of entries, daily rate, total income, date range covered, and that all entries are wired directly to the asset's digital ledger.
 
 3. If intent is "out_of_bounds":
    - Return the polite branded refusal in "reply" redirecting to Tenvi and personal finance.
@@ -418,18 +430,19 @@ YOUR RESPONSIBILITIES:
 
 4. If intent is "log_transaction":
    - Extract transaction details:
-     * "kind": "expense" or "income" (default "expense" unless income words appear)
-     * "amount": positive number (e.g. 1120). If omitted, it is MISSING.
-     * "paymentMethod": "cash", "credit_card", "gcash", "maya", "bank_transfer", or "savings". If not stated, it is MISSING.
+     * "kind": "expense" or "income" (default "expense" unless income/boundary words appear)
+     * "amount": positive number (e.g. 2000 for "2k"). If omitted, it is MISSING.
+     * "paymentMethod": "cash", "credit_card", "gcash", "maya", "bank_transfer", or "savings". For asset boundary/income default to "cash"; otherwise if not stated, it is MISSING.
      * "creditCardId": match to closest user credit card ID if paymentMethod is "credit_card" or card name mentioned. If user used a credit card but didn't specify which one and has multiple cards, creditCardId is MISSING.
      * "savingsId": match to closest user savings account ID if deposited or drawn from a specific stash/bank.
-     * "propertyId": match to closest user property ID if an asset/vehicle was mentioned.
-     * "categoryId": match to closest user category ID.
-     * "occurredOn": "YYYY-MM-DD" (calculate relative to Today's Date: e.g. "yesterday" = 1 day before today; default is ${ctx.todayISO}).
-     * "note": short clean description (e.g. "Jollibee Food", "Grab Car", "Meralco Electric Bill", "Monthly Salary").
-   - List any missing essential fields in "missingFields" array: possible values: ["amount", "paymentMethod", "creditCardId", "kind"].
+     * "propertyId": EXACT UUID of the matched property from "Registered Properties & Assets" if an asset/vehicle/property was mentioned (null if none).
+     * "propertyName": exact name of the matched property if mentioned.
+     * "categoryId": EXACT UUID of closest matching category from "Expense/Income Categories" (or null; NEVER invent an ID).
+     * "occurredOn": "YYYY-MM-DD" (calculate relative to Today's Date ${ctx.todayISO}; if logging for an asset/boundary and NO date was stated, set to null and mark "occurredOn" as MISSING; for general non-asset logging default is ${ctx.todayISO}).
+     * "note": short clean description (e.g. "Limo Green Daily Boundary", "Jollibee Food", "Grab Car").
+   - List any missing essential fields in "missingFields" array: possible values: ["amount", "paymentMethod", "creditCardId", "kind", "occurredOn", "propertyId"].
    - If missingFields is empty:
-     * Set "reply" to a cheerful confirmation summary noting the amount, item, payment method, and date.
+     * Set "reply" to a cheerful confirmation summary noting the amount, item, linked asset (if any), payment method, and date.
      * Set "quickReplies": []
    - If missingFields has items:
      * Ask specifically for the missing item in "reply".
@@ -437,11 +450,11 @@ YOUR RESPONSIBILITIES:
 
 5. If intent is "financial_query":
    - Provide an intelligent, concise, accurate answer using the USER LIVE FINANCIAL CONTEXT, RETRIEVED HISTORICAL FINANCIAL RECORDS (RAG), and RECENT CONVERSATION HISTORY.
-   - When asked about historical spending, past months (e.g. "last month", "in August", "this year"), past weeks, specific dates, merchants (e.g. Jollibee, Grab, Meralco), or past transactions:
-     * Rely strictly on the exact figures from the RETRIEVED HISTORICAL FINANCIAL RECORDS (RAG) section.
-     * State exact totals in Philippine Pesos (₱), exact transaction count, dates, and item notes.
-     * If comparing periods (e.g. this month vs last month), cite the exact difference and breakdown.
-     * If no matching transactions exist for that timeframe or merchant, clearly explain that no matching records were found in their Tenvi ledger.
+   - When asked about **general total spending, total income, net cash flow, or financial summaries** across any timeframe (**this month, last month, specific month like Nov/Dec, today, yesterday, specific date like Dec 5, date range, this year, or all-time**):
+     * Rely strictly on the exact aggregated figures from the RETRIEVED HISTORICAL FINANCIAL RECORDS (RAG) section whenever present (it excludes inter-vault transfers cleanly).
+     * Clearly report **Total Spending (Expenses)**, **Total Income** (noting asset/property revenue if present), **Net Cash Flow**, exact **Date Range / Month covered**, **Transaction Counts**, **Top Categories**, and **Highest Expense / Income**.
+     * If comparing periods (e.g. this month vs last month), cite exact differences and breakdowns.
+     * If no matching transactions exist for that timeframe, filter, or merchant, clearly inform the user that no records were found for that period.
    - When asked about receivables, pautang, or who owes money: Always cite the exact total of ₱${ctx.totalReceivables.toLocaleString('en-US', { minimumFractionDigits: 2 })}, and itemize the specific borrowers, items, and remaining balances from the Active Loans / Money Lent Breakdown.
    - Suggest 2-3 relevant follow-up "quickReplies".
 
@@ -530,6 +543,557 @@ Update the transaction details with this new input. If all essential fields are 
   return fullPrompt;
 }
 
+function revalidateTransactionLedgers(propertyIds: Array<string | null | undefined> = []) {
+  try {
+    revalidatePath('/dashboard');
+    revalidatePath('/dashboard/transactions');
+    revalidatePath('/dashboard/cards');
+    revalidatePath('/dashboard/savings');
+    revalidatePath('/dashboard/properties');
+    revalidatePath('/dashboard/properties', 'layout');
+    const uniqueProps = new Set(
+      propertyIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+    );
+    for (const pid of uniqueProps) {
+      revalidatePath(`/dashboard/properties/${pid}`);
+    }
+  } catch {}
+}
+
+export interface CommitAITransactionPayload {
+  kind: 'expense' | 'income';
+  amount: number;
+  categoryId?: string | null;
+  paymentMethod: string;
+  creditCardId?: string | null;
+  savingsId?: string | null;
+  propertyId?: string | null;
+  occurredOn: string;
+  note: string;
+  creditCardName?: string | null;
+  savingsName?: string | null;
+  propertyName?: string | null;
+  categoryName?: string | null;
+}
+
+export type ResolvedGeminiLogOutcome =
+  | {
+      action: 'clarify';
+      reply: string;
+      quickReplies: string[];
+      pendingState: ParsedFinancialIntent;
+    }
+  | {
+      action: 'commit_single';
+      reply: string;
+      quickReplies: string[];
+      item: CommitAITransactionPayload;
+    }
+  | {
+      action: 'commit_multiple';
+      reply: string;
+      quickReplies: string[];
+      items: CommitAITransactionPayload[];
+    };
+
+function resolveValidCategory(
+  candidateId: string | null | undefined,
+  candidateName: string | null | undefined,
+  kind: 'expense' | 'income',
+  note: string,
+  message: string,
+  categories: AvailableCategory[],
+  isAssetTx: boolean
+): { categoryId: string | null; categoryName: string } {
+  if (candidateId) {
+    const byId = categories.find((c) => c.id === candidateId && c.kind === kind) || categories.find((c) => c.id === candidateId);
+    if (byId) {
+      return { categoryId: byId.id, categoryName: byId.name };
+    }
+  }
+  if (candidateName) {
+    const byName = categories.find(
+      (c) => c.kind === kind && c.name.toLowerCase() === candidateName.toLowerCase()
+    );
+    if (byName) {
+      return { categoryId: byName.id, categoryName: byName.name };
+    }
+  }
+
+  const matched = matchCategory(`${message} ${note}`, kind, categories);
+  if (matched.categoryId) {
+    return {
+      categoryId: matched.categoryId,
+      categoryName: isAssetTx && kind === 'income' ? 'Asset Revenue' : matched.categoryName || 'General',
+    };
+  }
+
+  const fallbackName =
+    candidateName ||
+    (isAssetTx && kind === 'income' ? 'Asset Revenue' : kind === 'expense' ? 'Expense' : 'Income');
+  return { categoryId: null, categoryName: fallbackName };
+}
+
+function resolvePropertyEntity(
+  candidateId: string | null | undefined,
+  candidateName: string | null | undefined,
+  message: string,
+  properties: AvailableProperty[],
+  pendingPropertyId?: string | null
+): AvailableProperty | null {
+  if (candidateId) {
+    const byId = properties.find((p) => p.id === candidateId);
+    if (byId) return byId;
+  }
+  if (candidateName) {
+    const byName = matchPropertyFromText(candidateName, properties);
+    if (byName) return byName;
+  }
+  const fromMsg = matchPropertyFromText(message, properties);
+  if (fromMsg) return fromMsg;
+  if (pendingPropertyId) {
+    const byPending = properties.find((p) => p.id === pendingPropertyId);
+    if (byPending) return byPending;
+  }
+  return null;
+}
+
+/**
+ * Pure deterministic resolver & validator for Gemini transaction JSON outputs.
+ * Guarantees asset property wiring, FK UUID validity, and missing-date clarification prompts.
+ */
+export function resolveGeminiLogIntent({
+  parsedResult,
+  message,
+  ctx,
+  pendingState,
+  baseDate = getManilaNowDate(),
+}: {
+  parsedResult: any;
+  message: string;
+  ctx: UserFinancialContext;
+  pendingState: ParsedFinancialIntent | null;
+  baseDate?: Date;
+}): ResolvedGeminiLogOutcome {
+  const localParsed =
+    pendingState && pendingState.missingFields.length > 0
+      ? mergePendingFinancialState(
+          pendingState,
+          message,
+          ctx.categories,
+          ctx.creditCards,
+          ctx.savingsAccounts,
+          baseDate,
+          ctx.properties
+        )
+      : parseFinancialInput(
+          message,
+          ctx.categories,
+          ctx.creditCards,
+          ctx.savingsAccounts,
+          baseDate,
+          ctx.properties
+        );
+
+  const msgDate = parseDateExpression(message, baseDate);
+  const msgRange = parseDateRangeExpression(message, baseDate);
+
+  // 1. Multi-day branch (either Gemini returned multiple items, OR follow-up provided a date range)
+  const rawTxList = Array.isArray(parsedResult?.transactions) ? parsedResult.transactions : [];
+  if (
+    parsedResult?.intent === 'log_multiple_transactions' ||
+    rawTxList.length > 0 ||
+    (localParsed.isMultiLog && localParsed.occurredOnList && localParsed.occurredOnList.length > 0)
+  ) {
+    const sourceList =
+      rawTxList.length > 0
+        ? rawTxList
+        : (localParsed.occurredOnList || []).map((d) => ({
+            kind: localParsed.kind || 'income',
+            amount: localParsed.amount || 0,
+            paymentMethod: localParsed.paymentMethod || 'cash',
+            propertyId: localParsed.propertyId,
+            propertyName: localParsed.propertyName,
+            occurredOn: d,
+            note: localParsed.note || `${localParsed.propertyName || 'Asset'} Daily Boundary`,
+            categoryName: localParsed.categoryName || 'Asset Revenue',
+          }));
+
+    const items: CommitAITransactionPayload[] = sourceList.map((item: any) => {
+      const kind: 'expense' | 'income' = item.kind === 'expense' ? 'expense' : 'income';
+      const prop = resolvePropertyEntity(
+        item.propertyId,
+        item.propertyName,
+        message,
+        ctx.properties,
+        pendingState?.propertyId || localParsed.propertyId
+      );
+      const isAssetTx = Boolean(prop || localParsed.isAssetIntent || pendingState?.isAssetIntent);
+      const amount =
+        Number(item.amount) > 0
+          ? Number(item.amount)
+          : localParsed.amount || Number(prop?.expected_income_daily || 0);
+      const note =
+        item.note ||
+        (prop ? `${prop.name} Daily Boundary` : localParsed.note || 'Asset Daily Boundary');
+      const cat = resolveValidCategory(
+        item.categoryId,
+        item.categoryName,
+        kind,
+        note,
+        message,
+        ctx.categories,
+        isAssetTx
+      );
+      const validCard =
+        item.paymentMethod === 'credit_card' && item.creditCardId
+          ? ctx.creditCards.find((c) => c.id === item.creditCardId)
+          : undefined;
+      const validSavings = item.savingsId
+        ? ctx.savingsAccounts.find((s) => s.id === item.savingsId)
+        : undefined;
+      const occurredOn =
+        typeof item.occurredOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.occurredOn)
+          ? item.occurredOn
+          : ctx.todayISO;
+
+      return {
+        kind,
+        amount,
+        categoryId: cat.categoryId,
+        paymentMethod: item.paymentMethod || localParsed.paymentMethod || 'cash',
+        creditCardId: validCard?.id || null,
+        savingsId: validSavings?.id || null,
+        propertyId: prop?.id || null,
+        occurredOn,
+        note,
+        creditCardName: validCard?.name || item.creditCardName || null,
+        savingsName: validSavings?.name || item.savingsName || null,
+        propertyName: prop?.name || item.propertyName || null,
+        categoryName: cat.categoryName,
+      };
+    });
+
+    // Guard against missing asset or amount in batch items
+    const primaryProp = items.find((i) => i.propertyId);
+    if ((localParsed.isAssetIntent || pendingState?.isAssetIntent) && !primaryProp) {
+      const propNames = ctx.properties.map((p) => p.name).slice(0, 4);
+      return {
+        action: 'clarify',
+        reply:
+          ctx.properties.length > 0
+            ? 'Which registered asset are these entries for?'
+            : 'I could not find any registered assets in your Properties & Assets list yet. Please add your vehicle or property first so income links directly to its ledger.',
+        quickReplies: propNames,
+        pendingState: {
+          ...localParsed,
+          isAssetIntent: true,
+          missingFields: ['propertyId'],
+        },
+      };
+    }
+
+    const validItems = items.filter((i) => i.amount > 0);
+    if (validItems.length === 0) {
+      return {
+        action: 'clarify',
+        reply: `How much is the daily amount for **${primaryProp?.propertyName || 'this asset'}**?`,
+        quickReplies: ['₱500', '₱1,000', '₱1,500', '₱2,000'],
+        pendingState: {
+          ...localParsed,
+          propertyId: primaryProp?.propertyId || null,
+          propertyName: primaryProp?.propertyName || null,
+          missingFields: ['amount'],
+        },
+      };
+    }
+
+    const totalAmt = validItems.reduce((sum, i) => sum + i.amount, 0);
+    const propLabel = validItems[0].propertyName;
+    const defaultBatchReply = `✅ Recorded **${validItems.length} entries**${propLabel ? ` for **${propLabel}**` : ''} totaling **₱${totalAmt.toLocaleString('en-US', { minimumFractionDigits: 2 })}**.${validItems[0].propertyId ? ` [View ${propLabel} Ledger](/dashboard/properties/${validItems[0].propertyId})` : ''}`;
+
+    return {
+      action: 'commit_multiple',
+      reply: parsedResult?.reply || defaultBatchReply,
+      quickReplies: Array.isArray(parsedResult?.quickReplies) ? parsedResult.quickReplies : [],
+      items: validItems,
+    };
+  }
+
+  // 2. Single-transaction branch
+  const tx = parsedResult?.transaction || {};
+  const resolvedProp = resolvePropertyEntity(
+    tx.propertyId,
+    tx.propertyName,
+    message,
+    ctx.properties,
+    pendingState?.propertyId || localParsed.propertyId
+  );
+
+  const isAssetTx = Boolean(
+    resolvedProp || localParsed.isAssetIntent || pendingState?.isAssetIntent
+  );
+
+  const kind: 'expense' | 'income' =
+    tx.kind === 'income' || tx.kind === 'expense'
+      ? tx.kind
+      : localParsed.kind || (isAssetTx ? 'income' : 'expense');
+
+  const amount =
+    tx.amount != null && Number(tx.amount) > 0
+      ? Number(tx.amount)
+      : localParsed.amount && localParsed.amount > 0
+      ? localParsed.amount
+      : isAssetTx && kind === 'income' && Number(resolvedProp?.expected_income_daily || 0) > 0
+      ? Number(resolvedProp!.expected_income_daily)
+      : undefined;
+
+  let paymentMethod = tx.paymentMethod || pendingState?.paymentMethod || localParsed.paymentMethod;
+  if (!paymentMethod && isAssetTx && kind === 'income') {
+    paymentMethod = 'cash';
+  }
+
+  const validCard =
+    paymentMethod === 'credit_card'
+      ? ctx.creditCards.find((c) => c.id === (tx.creditCardId || pendingState?.creditCardId || localParsed.creditCardId))
+      : undefined;
+
+  const validSavings = ctx.savingsAccounts.find(
+    (s) => s.id === (tx.savingsId || pendingState?.savingsId || localParsed.savingsId)
+  );
+
+  // Explicit date determination:
+  // For asset logging, require an explicit date in this message, in pendingState,
+  // or explicit non-null occurredOn when a date cue appeared in the message.
+  const hasExplicitDate = Boolean(
+    msgDate.hasExplicitDate ||
+      msgRange.isRange ||
+      pendingState?.hasExplicitDate ||
+      (!isAssetTx && typeof tx.occurredOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(tx.occurredOn))
+  );
+
+  const candidateDate = msgDate.hasExplicitDate
+    ? msgDate.dateStr
+    : pendingState?.hasExplicitDate && pendingState.occurredOn
+    ? pendingState.occurredOn
+    : typeof tx.occurredOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(tx.occurredOn) && (!isAssetTx || hasExplicitDate)
+    ? tx.occurredOn
+    : undefined;
+
+  let finalNote: string =
+    (tx.note && tx.note !== 'Transaction' ? tx.note : undefined) ||
+    (pendingState?.note && pendingState.note !== 'Transaction' ? pendingState.note : undefined) ||
+    localParsed.note ||
+    (kind === 'expense' ? 'Expense' : 'Income');
+
+  if (resolvedProp && (finalNote === 'Income' || finalNote === 'Asset Income' || finalNote === 'Asset Daily Boundary')) {
+    finalNote = `${resolvedProp.name} Daily Boundary`;
+  } else if (resolvedProp && !finalNote.toLowerCase().includes(resolvedProp.name.toLowerCase())) {
+    if (/\bboundary\b/i.test(message) || finalNote.toLowerCase().includes('boundary')) {
+      finalNote = `${resolvedProp.name} Daily Boundary`;
+    }
+  }
+
+  const resolvedCat = resolveValidCategory(
+    tx.categoryId || pendingState?.categoryId || localParsed.categoryId,
+    tx.categoryName || pendingState?.categoryName || localParsed.categoryName,
+    kind,
+    finalNote,
+    message,
+    ctx.categories,
+    isAssetTx
+  );
+
+  // Compute missing fields deterministically
+  const rawMissing = Array.isArray(parsedResult?.missingFields) ? parsedResult.missingFields : [];
+  const missingSet = new Set<'amount' | 'paymentMethod' | 'creditCardId' | 'kind' | 'occurredOn' | 'propertyId'>();
+
+  for (const field of rawMissing) {
+    if (field === 'kind' && !tx.kind && !localParsed.kind) missingSet.add('kind');
+    if (field === 'amount' && (!amount || amount <= 0)) missingSet.add('amount');
+    if (field === 'paymentMethod' && !paymentMethod && !validSavings) missingSet.add('paymentMethod');
+    if (field === 'creditCardId' && paymentMethod === 'credit_card' && !validCard && ctx.creditCards.length > 1) {
+      missingSet.add('creditCardId');
+    }
+    if (field === 'occurredOn' && !hasExplicitDate) missingSet.add('occurredOn');
+    if (field === 'propertyId' && !resolvedProp) missingSet.add('propertyId');
+  }
+
+  if (isAssetTx && !resolvedProp) {
+    missingSet.add('propertyId');
+  }
+  if (!amount || amount <= 0) {
+    missingSet.add('amount');
+  }
+  if (isAssetTx && !hasExplicitDate) {
+    missingSet.add('occurredOn');
+  }
+  if (!paymentMethod && !validSavings) {
+    missingSet.add('paymentMethod');
+  } else if (paymentMethod === 'credit_card' && !validCard && ctx.creditCards.length > 1) {
+    missingSet.add('creditCardId');
+  }
+
+  const missing = Array.from(missingSet);
+
+  if (missing.length > 0) {
+    const updatedPending: ParsedFinancialIntent = {
+      kind,
+      amount,
+      paymentMethod: paymentMethod as any,
+      creditCardId: validCard?.id || null,
+      creditCardName: validCard?.name || tx.creditCardName || pendingState?.creditCardName || null,
+      savingsId: validSavings?.id || null,
+      savingsName: validSavings?.name || tx.savingsName || pendingState?.savingsName || null,
+      propertyId: resolvedProp?.id || null,
+      propertyName: resolvedProp?.name || null,
+      isAssetIntent: isAssetTx,
+      categoryId: resolvedCat.categoryId,
+      categoryName: resolvedCat.categoryName,
+      occurredOn: candidateDate,
+      hasExplicitDate,
+      note: finalNote,
+      missingFields: missing,
+      confidence: 0.95,
+    };
+
+    const nextMissing = missing[0];
+    let clarifyReply = typeof parsedResult?.reply === 'string' ? parsedResult.reply : '';
+    let clarifyQuickReplies: string[] = Array.isArray(parsedResult?.quickReplies)
+      ? parsedResult.quickReplies
+      : [];
+
+    if (nextMissing === 'propertyId') {
+      const amtLabel = amount ? `**₱${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}** ` : '';
+      clarifyReply =
+        ctx.properties.length > 0
+          ? `Which asset is this ${amtLabel}${kind === 'income' ? 'income / boundary' : 'expense'} for?`
+          : `I couldn't find any registered assets yet. Please add your asset under **Properties & Assets** first so it wires directly to its ledger.`;
+      clarifyQuickReplies = ctx.properties.map((p) => p.name).slice(0, 5);
+    } else if (nextMissing === 'occurredOn') {
+      const amtLabel = amount ? `**₱${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}** ` : '';
+      const propLabel = resolvedProp ? ` for **${resolvedProp.name}**` : '';
+      const asksForDateInReply = /\b(date|when|which day|what day|kailan)\b/i.test(clarifyReply);
+      if (!asksForDateInReply) {
+        clarifyReply = `📅 What date is this ${amtLabel}${kind === 'income' ? 'income' : 'expense'}${propLabel} covering?`;
+      }
+      if (clarifyQuickReplies.length === 0) {
+        clarifyQuickReplies = ['Today', 'Yesterday', '2 days ago'];
+      }
+    } else if (nextMissing === 'amount' && !clarifyReply) {
+      clarifyReply = `How much was the amount for **${finalNote}**?`;
+      clarifyQuickReplies = ['₱500', '₱1,000', '₱1,500', '₱2,000'];
+    } else if (nextMissing === 'paymentMethod' && !clarifyReply) {
+      clarifyReply = `How did you ${kind === 'income' ? 'receive' : 'pay'} this?`;
+      clarifyQuickReplies = ['💵 Cash', '📱 GCash', '⚡ Maya', '💳 Credit Card', '🏦 Bank Transfer'];
+    }
+
+    return {
+      action: 'clarify',
+      reply: clarifyReply,
+      quickReplies: clarifyQuickReplies,
+      pendingState: updatedPending,
+    };
+  }
+
+  const finalDate = candidateDate || ctx.todayISO;
+  const finalAmount = amount!;
+  const finalPaymentMethod = paymentMethod || 'cash';
+
+  let confirmReply =
+    typeof parsedResult?.reply === 'string' && parsedResult.reply.trim()
+      ? parsedResult.reply.trim()
+      : `✅ Recorded **${kind === 'income' ? 'Income' : 'Expense'}** of **₱${finalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}** for **${finalNote}** (${formatFriendlyDate(finalDate, baseDate)}).`;
+
+  if (resolvedProp && !confirmReply.includes(resolvedProp.name)) {
+    confirmReply += ` Linked directly to **${resolvedProp.name}**'s ledger.`;
+  }
+
+  return {
+    action: 'commit_single',
+    reply: confirmReply,
+    quickReplies: Array.isArray(parsedResult?.quickReplies) ? parsedResult.quickReplies : [],
+    item: {
+      kind,
+      amount: finalAmount,
+      categoryId: resolvedCat.categoryId,
+      paymentMethod: finalPaymentMethod,
+      creditCardId: finalPaymentMethod === 'credit_card' ? validCard?.id || null : null,
+      savingsId: validSavings?.id || null,
+      propertyId: resolvedProp?.id || null,
+      occurredOn: finalDate,
+      note: finalNote,
+      creditCardName: validCard?.name || tx.creditCardName || null,
+      savingsName: validSavings?.name || tx.savingsName || null,
+      propertyName: resolvedProp?.name || tx.propertyName || null,
+      categoryName: resolvedCat.categoryName,
+    },
+  };
+}
+
+export async function processResolvedGeminiTransaction({
+  parsedResult,
+  message,
+  ctx,
+  pendingState,
+  supabase,
+  userId,
+}: {
+  parsedResult: any;
+  message: string;
+  ctx: UserFinancialContext;
+  pendingState: ParsedFinancialIntent | null;
+  supabase: any;
+  userId: string;
+}) {
+  const outcome = resolveGeminiLogIntent({
+    parsedResult,
+    message,
+    ctx,
+    pendingState,
+    baseDate: getManilaNowDate(),
+  });
+
+  if (outcome.action === 'clarify') {
+    return {
+      reply: outcome.reply,
+      quickReplies: outcome.quickReplies,
+      pendingState: outcome.pendingState,
+      transaction: null,
+      transactions: null,
+    };
+  }
+
+  if (outcome.action === 'commit_multiple') {
+    const savedTransactions = await commitAIMultipleTransactions({
+      supabase,
+      userId,
+      transactions: outcome.items,
+    });
+    return {
+      reply: outcome.reply,
+      quickReplies: outcome.quickReplies,
+      pendingState: null,
+      transaction: null,
+      transactions: savedTransactions,
+    };
+  }
+
+  const savedTransaction = await commitAITransaction({
+    supabase,
+    userId,
+    ...outcome.item,
+  });
+
+  return {
+    reply: outcome.reply,
+    quickReplies: outcome.quickReplies,
+    pendingState: null,
+    transaction: savedTransaction,
+    transactions: null,
+  };
+}
+
 export async function commitAITransaction({
   supabase,
   userId,
@@ -610,14 +1174,8 @@ export async function commitAITransaction({
     }
   }
 
-  // Invalidate Next.js cache
-  try {
-    revalidatePath('/dashboard');
-    revalidatePath('/dashboard/transactions');
-    revalidatePath('/dashboard/cards');
-    revalidatePath('/dashboard/savings');
-    revalidatePath('/dashboard/properties');
-  } catch {}
+  // Invalidate Next.js cache across all ledgers including specific property detail route
+  revalidateTransactionLedgers([propertyId]);
 
   return {
     id: newRecord.id,
@@ -682,14 +1240,39 @@ export async function commitAIMultipleTransactions({
     throw new Error(error?.message || 'Database error batch inserting transactions');
   }
 
-  // Invalidate Next.js cache
-  try {
-    revalidatePath('/dashboard');
-    revalidatePath('/dashboard/transactions');
-    revalidatePath('/dashboard/cards');
-    revalidatePath('/dashboard/savings');
-    revalidatePath('/dashboard/properties');
-  } catch {}
+  // Update linked savings balances per account if any
+  const savingsDeltas = new Map<string, number>();
+  for (const tx of transactions) {
+    if (!tx.savingsId) continue;
+    const delta = tx.kind === 'income' ? Number(tx.amount) : -Number(tx.amount);
+    savingsDeltas.set(tx.savingsId, (savingsDeltas.get(tx.savingsId) || 0) + delta);
+  }
+  for (const [sid, delta] of savingsDeltas.entries()) {
+    if (delta === 0) continue;
+    const { data: account } = await supabase
+      .from('bili_savings')
+      .select('id, current_balance')
+      .eq('id', sid)
+      .eq('website_id', WEBSITE_ID)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (account) {
+      const updated = Math.max(0, Number(account.current_balance || 0) + delta);
+      await supabase
+        .from('bili_savings')
+        .update({
+          current_balance: updated,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', sid)
+        .eq('website_id', WEBSITE_ID)
+        .eq('user_id', userId);
+    }
+  }
+
+  // Invalidate Next.js cache across all ledgers including specific property detail routes
+  revalidateTransactionLedgers(transactions.map((t) => t.propertyId));
 
   return insertedRecords.map((rec: any, idx: number) => {
     const orig = transactions[idx] || {};
@@ -726,35 +1309,134 @@ export async function executeFallbackLocalChat({
 }) {
   const lowerMsg = message.toLowerCase().trim();
 
-  // 0. Structured RAG fallback response if query was historical
+  // 0. Structured RAG fallback response if query was historical / analytical
   if (ragResult && ragResult.needsRetrieval) {
-    if (ragResult.transactions.length === 0) {
+    const scopeParts = [
+      ragResult.filters.propertyName ? `for **${ragResult.filters.propertyName}**` : '',
+      ragResult.filters.creditCardName ? `on **${ragResult.filters.creditCardName}**` : '',
+      ragResult.filters.categoryName ? `under **${ragResult.filters.categoryName}**` : '',
+      ragResult.filters.searchTerm ? `matching *"${ragResult.filters.searchTerm}"*` : '',
+    ].filter(Boolean);
+    const scopeSuffix = scopeParts.length > 0 ? ` ${scopeParts.join(' ')}` : '';
+    const periodLine =
+      ragResult.filters.startDate || ragResult.filters.endDate
+        ? ` (${ragResult.filters.startDate || '...'} to ${ragResult.filters.endDate || '...'})`
+        : '';
+
+    if (!ragResult.aggregations || ragResult.aggregations.count === 0) {
       return {
-        reply: `🔍 No transactions were found for **${ragResult.filters.timeframeLabel}**${ragResult.filters.categoryName ? ` under **${ragResult.filters.categoryName}**` : ''}${ragResult.filters.searchTerm ? ` matching *"${ragResult.filters.searchTerm}"*` : ''} in your Tenvi ledger.`,
-        quickReplies: ['Which card is best to swipe today?', 'How much did I spend this month?'],
+        reply: `🔍 No transactions were found for **${ragResult.filters.timeframeLabel}**${periodLine}${scopeSuffix} in your Tenvi ledger.`,
+        quickReplies: [
+          'Total spending and income this month',
+          'How much did I spend last month?',
+          'Which card is best to swipe today?',
+        ],
         pendingState: null,
       };
     }
+
+    const fmtPhp = (n: number) =>
+      `₱${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
 
     if (ragResult.filters.searchTerm) {
-      const txs = ragResult.transactions.slice(0, 5);
+      const nonTransfers = ragResult.transactions.filter((t: any) => t.kind !== 'transfer');
+      const txs = nonTransfers.slice(0, 5);
+      const isIncomeOnly = ragResult.filters.kind === 'income';
+      const primaryTotal = isIncomeOnly
+        ? ragResult.aggregations.totalIncome
+        : ragResult.aggregations.totalExpenses;
       return {
-        reply: `🔍 Found **${ragResult.transactions.length}** transaction${ragResult.transactions.length > 1 ? 's' : ''} for *"${ragResult.filters.searchTerm}"* totaling **₱${ragResult.aggregations.totalExpenses.toLocaleString('en-US', { minimumFractionDigits: 2 })}**:\n\n${txs.map((t: any) => `• **${t.occurredOn}**: ₱${t.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} - ${t.note} (${t.categoryName || 'General'})`).join('\n')}`,
-        quickReplies: ['How much did I spend this month?', 'Which card is best to swipe today?'],
+        reply: `🔍 Found **${ragResult.aggregations.count}** transaction${ragResult.aggregations.count > 1 ? 's' : ''} for *"${ragResult.filters.searchTerm}"* in **${ragResult.filters.timeframeLabel}** totaling **${fmtPhp(primaryTotal)}**:\n\n${txs.map((t: any) => `• **${t.occurredOn}**: ${fmtPhp(t.amount)} - ${t.note} (${t.categoryName || 'General'})`).join('\n')}`,
+        quickReplies: ['Total spending and income this month', 'Which card is best to swipe today?'],
         pendingState: null,
       };
     }
 
-    const highestMsg = ragResult.aggregations.highestExpense
-      ? `\n• **Highest Expense**: ₱${ragResult.aggregations.highestExpense.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} for *${ragResult.aggregations.highestExpense.note}* on ${ragResult.aggregations.highestExpense.occurredOn}.`
-      : '';
-    const topCatMsg = ragResult.aggregations.categoryBreakdown.length > 0
-      ? `\n• **Top Category**: ${ragResult.aggregations.categoryBreakdown[0].name} (₱${ragResult.aggregations.categoryBreakdown[0].amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}, ${ragResult.aggregations.categoryBreakdown[0].percentage}%).`
-      : '';
+    const agg = ragResult.aggregations;
+    const netSign = agg.netCashflow >= 0 ? '+' : '-';
+
+    // Month-over-month comparison breakdown when explicitly comparing
+    if (ragResult.filters.isComparison && ragResult.filters.startDate) {
+      const currMonthPrefix = ctx.todayISO.slice(0, 7);
+      const [cy, cm] = currMonthPrefix.split('-').map(Number);
+      const prevDate = new Date(cy, cm - 2, 1);
+      const prevMonthPrefix = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+
+      let currExp = 0;
+      let currInc = 0;
+      let prevExp = 0;
+      let prevInc = 0;
+      for (const tx of ragResult.transactions) {
+        if (tx.kind === 'transfer') continue;
+        if (tx.occurredOn.startsWith(currMonthPrefix)) {
+          if (tx.kind === 'income') currInc += tx.amount;
+          else currExp += tx.amount;
+        } else if (tx.occurredOn.startsWith(prevMonthPrefix)) {
+          if (tx.kind === 'income') prevInc += tx.amount;
+          else prevExp += tx.amount;
+        }
+      }
+
+      const expDelta = currExp - prevExp;
+      const incDelta = currInc - prevInc;
+      return {
+        reply: `📊 **Month-over-Month Comparison (${prevMonthPrefix} vs ${currMonthPrefix})**:\n\n• **This Month (${currMonthPrefix})**: Expenses **${fmtPhp(currExp)}** | Income **${fmtPhp(currInc)}**\n• **Last Month (${prevMonthPrefix})**: Expenses **${fmtPhp(prevExp)}** | Income **${fmtPhp(prevInc)}**\n• **Spending Change**: ${expDelta >= 0 ? '+' : '-'}${fmtPhp(expDelta)}\n• **Income Change**: ${incDelta >= 0 ? '+' : '-'}${fmtPhp(incDelta)}`,
+        quickReplies: ['Total spending and income this month', 'Which card is best to swipe today?'],
+        pendingState: null,
+      };
+    }
+
+    const lines: string[] = [
+      `📊 **${ragResult.filters.timeframeLabel}${scopeSuffix} Summary**${periodLine}:`,
+      '',
+    ];
+
+    if (ragResult.filters.kind !== 'income') {
+      lines.push(
+        `• **Total Spending (Expenses)**: ${fmtPhp(agg.totalExpenses)} (${agg.expenseCount} transaction${agg.expenseCount === 1 ? '' : 's'})`
+      );
+    }
+    if (ragResult.filters.kind !== 'expense') {
+      const assetSub =
+        agg.totalAssetIncome > 0 ? ` — incl. ${fmtPhp(agg.totalAssetIncome)} from assets` : '';
+      lines.push(
+        `• **Total Income**: ${fmtPhp(agg.totalIncome)} (${agg.incomeCount} transaction${agg.incomeCount === 1 ? '' : 's'}${assetSub})`
+      );
+    }
+    if (ragResult.filters.kind === 'all') {
+      lines.push(`• **Net Cash Flow**: ${netSign}${fmtPhp(agg.netCashflow)}`);
+    }
+
+    const topExpenseCat = agg.categoryBreakdown.find((c: any) => c.kind !== 'income');
+    const topIncomeCat = agg.categoryBreakdown.find((c: any) => c.kind === 'income');
+    if (topExpenseCat && ragResult.filters.kind !== 'income') {
+      lines.push(
+        `• **Top Spending Category**: ${topExpenseCat.name} (${fmtPhp(topExpenseCat.amount)}, ${topExpenseCat.percentage}%)`
+      );
+    }
+    if (topIncomeCat && ragResult.filters.kind !== 'expense') {
+      lines.push(
+        `• **Top Income Source**: ${topIncomeCat.name} (${fmtPhp(topIncomeCat.amount)}, ${topIncomeCat.percentage}%)`
+      );
+    }
+    if (agg.highestExpense && ragResult.filters.kind !== 'income') {
+      lines.push(
+        `• **Highest Expense**: ${fmtPhp(agg.highestExpense.amount)} for *${agg.highestExpense.note}* (${agg.highestExpense.occurredOn})`
+      );
+    }
+    if (agg.highestIncome && ragResult.filters.kind !== 'expense') {
+      lines.push(
+        `• **Highest Income**: ${fmtPhp(agg.highestIncome.amount)} from *${agg.highestIncome.note}* (${agg.highestIncome.occurredOn})`
+      );
+    }
 
     return {
-      reply: `📊 **${ragResult.filters.timeframeLabel} Summary**:\n\n• **Total Expenses**: ₱${ragResult.aggregations.totalExpenses.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n• **Total Income**: ₱${ragResult.aggregations.totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n• **Total Transactions**: ${ragResult.transactions.length}${highestMsg}${topCatMsg}`,
-      quickReplies: ['Which card is best to swipe today?', 'What is my emergency living runway?'],
+      reply: lines.join('\n'),
+      quickReplies: [
+        'Compare this month vs last month',
+        'Total spending today',
+        'Which card is best to swipe today?',
+      ],
       pendingState: null,
     };
   }
@@ -766,15 +1448,20 @@ export async function executeFallbackLocalChat({
       : 'You do not have any active credit cards set up yet. You can add one in Cards!';
     return {
       reply: cardReply,
-      quickReplies: ['How much did I spend this month?', 'What is my emergency living runway?'],
+      quickReplies: ['Total spending and income this month', 'What is my emergency living runway?'],
       pendingState: null,
     };
   }
 
-  if (lowerMsg.includes('how much') && (lowerMsg.includes('spent') || lowerMsg.includes('spend'))) {
+  if (
+    (lowerMsg.includes('how much') || lowerMsg.includes('total') || lowerMsg.includes('analyze')) &&
+    (lowerMsg.includes('spent') || lowerMsg.includes('spend') || lowerMsg.includes('income') || lowerMsg.includes('earning'))
+  ) {
+    const netThisMonth = ctx.totalIncomeThisMonth - ctx.totalSpentThisMonth;
+    const netSign = netThisMonth >= 0 ? '+' : '-';
     return {
-      reply: `📊 You have spent a total of **₱${ctx.totalSpentThisMonth.toLocaleString('en-US', { minimumFractionDigits: 2 })}** so far this month, with total income of **₱${ctx.totalIncomeThisMonth.toLocaleString('en-US', { minimumFractionDigits: 2 })}**.`,
-      quickReplies: ['Which card is best to swipe today?', 'What is my emergency living runway?'],
+      reply: `📊 **This Month Summary**:\n\n• **Total Spending (Expenses)**: ₱${ctx.totalSpentThisMonth.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n• **Total Income**: ₱${ctx.totalIncomeThisMonth.toLocaleString('en-US', { minimumFractionDigits: 2 })}\n• **Net Cash Flow**: ${netSign}₱${Math.abs(netThisMonth).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+      quickReplies: ['How much did I spend last month?', 'Which card is best to swipe today?'],
       pendingState: null,
     };
   }
@@ -881,7 +1568,8 @@ export async function executeFallbackLocalChat({
     };
   }
 
-  // 3. Local Regex Parser
+  // 3. Local Regex Parser (anchored to Asia/Manila today)
+  const manilaNow = getManilaNowDate();
   let parsed: ParsedFinancialIntent;
   if (pendingState && pendingState.missingFields.length > 0) {
     parsed = mergePendingFinancialState(
@@ -890,7 +1578,7 @@ export async function executeFallbackLocalChat({
       ctx.categories,
       ctx.creditCards,
       ctx.savingsAccounts,
-      new Date(),
+      manilaNow,
       ctx.properties
     );
   } else {
@@ -899,7 +1587,7 @@ export async function executeFallbackLocalChat({
       ctx.categories,
       ctx.creditCards,
       ctx.savingsAccounts,
-      new Date(),
+      manilaNow,
       ctx.properties
     );
   }
@@ -922,6 +1610,16 @@ export async function executeFallbackLocalChat({
   if (parsed.isMultiLog && parsed.occurredOnList && parsed.occurredOnList.length > 0) {
     if (parsed.missingFields.length > 0) {
       const nextMissing = parsed.missingFields[0];
+      if (nextMissing === 'propertyId') {
+        return {
+          reply:
+            ctx.properties.length > 0
+              ? `Which registered asset are these daily boundary entries for?`
+              : `I couldn't find any registered assets in **Properties & Assets** yet. Please add your vehicle or property first.`,
+          quickReplies: ctx.properties.map((p) => p.name).slice(0, 5),
+          pendingState: parsed,
+        };
+      }
       if (nextMissing === 'amount') {
         return {
           reply: `How much is the daily rate or amount for **${parsed.propertyName || parsed.note || 'this entry'}** per day?`,
@@ -990,14 +1688,40 @@ export async function executeFallbackLocalChat({
       };
     }
 
+    if (nextMissing === 'propertyId') {
+      const amtText = parsed.amount
+        ? `**₱${parsed.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}** `
+        : '';
+      return {
+        reply:
+          ctx.properties.length > 0
+            ? `Which registered asset is this ${amtText}${parsed.kind === 'income' ? 'income / boundary' : 'expense'} for?`
+            : `I couldn't find any registered assets in **Properties & Assets** yet. Please add your vehicle or property first so income wires directly to its ledger.`,
+        quickReplies: ctx.properties.map((p) => p.name).slice(0, 5),
+        pendingState: parsed,
+      };
+    }
+
     if (nextMissing === 'amount') {
       const itemNote =
         parsed.note && parsed.note !== 'Expense' && parsed.note !== 'Transaction'
           ? ` for **${parsed.note}**`
           : '';
       return {
-        reply: `How much was the amount${itemNote}? (e.g. ₱1,120 or 500)`,
-        quickReplies: ['₱500', '₱1,000', '₱1,500', '₱2,500'],
+        reply: `How much was the amount${itemNote}? (e.g. ₱1,120 or 2k)`,
+        quickReplies: ['₱500', '₱1,000', '₱1,500', '₱2,000'],
+        pendingState: parsed,
+      };
+    }
+
+    if (nextMissing === 'occurredOn') {
+      const formattedAmt = parsed.amount
+        ? `**₱${parsed.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}** `
+        : '';
+      const propLabel = parsed.propertyName ? ` for **${parsed.propertyName}**` : '';
+      return {
+        reply: `📅 What date is this ${formattedAmt}${parsed.kind === 'income' ? 'income' : 'expense'}${propLabel} covering?`,
+        quickReplies: ['Today', 'Yesterday', '2 days ago'],
         pendingState: parsed,
       };
     }
@@ -1073,7 +1797,7 @@ export async function executeFallbackLocalChat({
       : finalPaymentMethod.toUpperCase().replace('_', ' ');
 
   const connectionNote = parsed.propertyName
-    ? ` Linked to **${parsed.propertyName}**.`
+    ? ` Linked directly to **${parsed.propertyName}**'s asset ledger.`
     : parsed.creditCardName
     ? ` Connected directly to your **${parsed.creditCardName}** card transactions.`
     : parsed.savingsName
