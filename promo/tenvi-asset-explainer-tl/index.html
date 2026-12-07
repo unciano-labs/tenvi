@@ -1,0 +1,900 @@
+<!doctype html>
+<html lang="tl">
+<!-- Visual Journalism 9:16 Explainer (Tagalog/Taglish) built with Bang Motion: continuous camera rig, 0 section fades, deterministic 60s timeline -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tenvi — Daloy ng Asset Ledger, Link ng Driver at Resibo (60s Tagalog)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<style>
+:root{
+  --bg:#0B0B0C;
+  --ink:#F5F2EA;
+  --yel:#FFD400;
+  --red:#E8402F;
+  --grn:#10B981;
+  --slate:#1E293B;
+  --mute:#B9B3A6;
+  --paper-white:#F6F3EC;
+  --paper-dark:#14171D;
+  --font-head:"Barlow Condensed",system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono",monospace;
+  --font-ui:"Inter",system-ui,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:#060607;overflow:hidden;
+  font-family:var(--font-head);color:var(--ink);
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+#filters{position:fixed;width:0;height:0;opacity:0;pointer-events:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* Locked 9:16 vertical stage (1080x1920) uniformly scaled to fit any screen */
+#stage{position:fixed;left:50%;top:50%;width:1080px;height:1920px;
+  transform:translate(-50%,-50%) scale(1);overflow:hidden;background:var(--bg)}
+#world{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
+
+/* Full continuous darkroom paper & deterministic noise covering all 8 horizontal bays */
+.paper{position:absolute;left:-1800px;top:-1800px;width:18000px;height:5600px;
+  background:radial-gradient(ellipse 65% 45% at 50% 42%, #15171C 0%, #0B0B0C 72%);pointer-events:none}
+.grid-bg{position:absolute;left:-1800px;top:-1800px;width:18000px;height:5600px;pointer-events:none;
+  background-image:linear-gradient(rgba(245,242,234,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(245,242,234,.045) 1px,transparent 1px);
+  background-size:96px 96px}
+.grain{position:absolute;inset:-80px;pointer-events:none;opacity:.14;mix-blend-mode:overlay;z-index:35}
+.vig{position:absolute;inset:0;pointer-events:none;z-index:30;
+  background:radial-gradient(ellipse 84% 76% at 50% 48%,transparent 48%,rgba(0,0,0,.55) 88%,rgba(0,0,0,.85) 100%)}
+
+/* Consistent ghost outline style across entire video */
+.ghost{position:absolute;font-family:var(--font-head);font-weight:800;font-size:210px;line-height:.85;
+  letter-spacing:-.02em;color:transparent;-webkit-text-stroke:3px rgba(245,242,234,.20);
+  white-space:nowrap;pointer-events:none;opacity:0}
+
+/* Kicker / source label (>= 30px mono) */
+.kicker{position:absolute;font-family:var(--font-mono);font-size:32px;font-weight:500;
+  letter-spacing:.08em;color:var(--ink);padding:10px 20px;background:rgba(11,11,12,.92);
+  border-left:6px solid var(--yel);white-space:nowrap;opacity:0;z-index:5}
+.kicker.red{border-left-color:var(--red)}
+.kicker.grn{border-left-color:var(--grn)}
+
+/* Headline per word (never merge multi-word phrases inside .w) */
+.line{position:absolute;width:880px;font-family:var(--font-head);font-weight:700;font-size:96px;
+  line-height:1.0;letter-spacing:-.01em;color:var(--ink);opacity:0;text-wrap:balance}
+.w{display:inline-block;white-space:nowrap;margin:0 .11em 0 0;opacity:0;will-change:transform,opacity}
+.hl{position:relative;display:inline-block;color:#111111;padding:.02em .14em;margin:0 .02em}
+.hl i{position:absolute;left:0;right:0;top:.04em;bottom:-.05em;background:var(--yel);
+  transform:scaleX(0);transform-origin:0 50%;z-index:-1}
+.hl.r{color:var(--ink)}
+.hl.r i{background:var(--red)}
+.hl.g{color:#062318}
+.hl.g i{background:var(--grn)}
+
+/* Hand-style callouts (>= 46px per phone readability rules) */
+.hand{position:absolute;font-family:var(--font-head);font-weight:700;font-size:48px;
+  letter-spacing:.03em;color:var(--yel);white-space:nowrap;opacity:0}
+.credit{position:absolute;font-family:var(--font-mono);font-size:30px;letter-spacing:.06em;
+  color:rgba(245,242,234,.70);white-space:nowrap;opacity:0}
+
+/* Evidence objects & cutout wrappers (opacity 0 default) */
+.ev{position:absolute;opacity:0;will-change:transform,opacity,filter}
+.float-bob{width:100%;height:100%;will-change:transform}
+
+/* Tactile Documentary Paper Slips (max 3 short lines = treated as visual object) */
+.doc-paper{background:var(--paper-white);color:#111827;border-radius:16px;padding:30px 32px;
+  box-shadow:0 28px 64px rgba(0,0,0,.62),0 4px 12px rgba(0,0,0,.35);font-family:var(--font-ui)}
+.doc-dark{background:var(--paper-dark);color:var(--ink);border-radius:26px;padding:32px;
+  box-shadow:0 32px 72px rgba(0,0,0,.72),inset 0 0 0 1px rgba(245,242,234,.11);font-family:var(--font-ui)}
+.doc-light{background:#FFFFFF;color:#1E293B;border-radius:28px;padding:34px;
+  box-shadow:0 32px 72px rgba(0,0,0,.68);font-family:var(--font-ui)}
+.stamp{display:inline-block;font-family:var(--font-mono);font-size:28px;font-weight:600;
+  letter-spacing:.07em;padding:10px 20px;border:5px solid var(--red);color:var(--red);
+  border-radius:10px;text-transform:uppercase;background:rgba(11,11,12,.94);white-space:nowrap}
+.stamp.yel{border-color:var(--yel);color:var(--yel)}
+.stamp.grn{border-color:var(--grn);color:#34D399}
+
+/* Common specimen typography — ALL >= 30px */
+.lbl-m{font-family:var(--font-mono);font-size:30px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
+.lbl-b{font-size:34px;font-weight:700;line-height:1.2}
+.big-n{font-size:58px;font-weight:800;letter-spacing:-.025em;line-height:1.05}
+.pill-t{display:inline-flex;align-items:center;gap:12px;padding:12px 22px;border-radius:999px;
+  font-size:30px;font-weight:700}
+
+/* Vector annotations */
+.anno path,.anno rect,.anno circle{fill:none;stroke:var(--yel);stroke-width:6;stroke-linecap:round;
+  stroke-linejoin:round;stroke-dasharray:18 14}
+.anno.red path{stroke:var(--red)}
+.anno.solid path{stroke-dasharray:none;stroke:var(--grn)}
+
+/* Calendar Specimen (Zone 2) */
+.cal-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:20px}
+.cal-cell{background:#F1F3F6;border-radius:16px;padding:16px;text-align:center}
+.cal-cell.hi{background:#1E293B;color:#FFFFFF}
+.cal-d{font-size:30px;font-weight:700;margin-bottom:6px}
+.cal-a{font-size:30px;font-weight:800}
+
+/* Scan laser bar (Zone 6) */
+.laser{position:absolute;left:18px;right:18px;height:8px;border-radius:99px;top:30px;
+  background:linear-gradient(90deg,transparent,var(--red),transparent);
+  box-shadow:0 0 28px rgba(232,64,47,.95)}
+
+/* Subtle bottom dev scrub (?debug=1 or H key) */
+#dbg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:none;gap:12px;align-items:center;
+  padding:10px 18px;border-radius:14px;background:rgba(14,16,22,.92);color:#E2E8F0;font:14px var(--font-ui);z-index:60}
+#dbg.on{display:flex}
+#dbg button{background:#334155;color:#fff;border:none;padding:7px 14px;border-radius:8px;font:inherit;cursor:pointer}
+#dbg input{width:280px;accent-color:var(--yel)}
+#dbg span{font-variant-numeric:tabular-nums;min-width:6ch;text-align:right}
+</style>
+</head>
+<body>
+
+<svg id="filters"><defs></defs></svg>
+
+<div id="stage">
+  <div id="world">
+    <div class="paper"></div>
+    <div class="grid-bg"></div>
+
+    <!-- ══════════════════ ZONE 1 (Bay x = 540, 0.0 – 6.8s): HOOK ══════════════════ -->
+    <div class="ghost" id="g1" style="left:600px;top:290px">2026</div>
+    <div class="kicker" id="k1" style="left:110px;top:205px">KASO 01 // DALOY NG ASSET LEDGER</div>
+
+    <div class="ev" id="z1-slip" style="left:110px;top:370px;width:540px">
+      <div class="float-bob">
+        <div class="doc-paper" style="transform:rotate(-2.5deg)">
+          <div class="lbl-m" style="color:#475569">ABOT NG DRIVER // LIMO GREEN</div>
+          <div class="big-n num" style="color:#111827;margin-top:8px">₱2,000.00</div>
+          <div class="lbl-b" style="color:#64748B;margin-top:6px">Cash · Walang Record</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ev" id="z1-stamp" style="left:330px;top:525px;transform:rotate(-8deg)">
+      <div class="stamp">WALANG TRACKING</div>
+    </div>
+
+    <div class="ev" id="z1-card" style="left:310px;top:735px;width:650px">
+      <div class="float-bob">
+        <div class="doc-dark" style="border-left:8px solid var(--grn)">
+          <div class="lbl-m" style="color:#94A3B8">TENVI OPERATING LEDGER</div>
+          <div class="lbl-b" style="margin-top:10px">Tatlong Tamang Paraan</div>
+          <div class="big-n num" style="color:var(--grn);margin-top:10px">100% Naka-Sync</div>
+        </div>
+      </div>
+    </div>
+
+    <svg class="anno" id="a1" style="position:absolute;left:180px;top:595px;width:240px;height:210px;overflow:visible" viewBox="0 0 240 210">
+      <path id="p1" d="M 30 10 C 30 130, 60 170, 210 175"/>
+    </svg>
+
+    <div class="line" id="l1" style="left:110px;top:1145px">Isang asset. Tatlong daan. <span class="hl"><i></i>Walang hulaan.</span></div>
+    <div class="hand" id="h1" style="left:110px;top:1485px">→ kalendaryo, AI, o link ng driver</div>
+
+    <!-- ══════════════════ ZONE 2 (Bay x = 2340, 6.8 – 15.2s): MANUAL CALENDAR LEDGER ══════════════════ -->
+    <div class="ghost" id="g2" style="left:2440px;top:270px">31D</div>
+    <div class="kicker" id="k2" style="left:1920px;top:205px">01A // MANUAL NA KALENDARYO</div>
+
+    <div class="ev" id="z2-cal" style="left:1920px;top:350px;width:840px">
+      <div class="float-bob">
+        <div class="doc-light">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="lbl-b">Limo Green · Dis</span>
+            <span class="pill-t num" style="background:#ECFDF5;color:#047857" id="z2-yield">₱20,000 Kita</span>
+          </div>
+          <div class="cal-grid">
+            <div class="cal-cell hi"><div class="cal-d">Dis 4</div><div class="cal-a num" style="color:#34D399">+₱2,000</div></div>
+            <div class="cal-cell hi"><div class="cal-d">Dis 5</div><div class="cal-a num" style="color:#34D399">+₱2,000</div></div>
+            <div class="cal-cell hi"><div class="cal-d">Dis 6</div><div class="cal-a num" style="color:#F87171">-₱1,200</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ev" id="z2-inc" style="left:1920px;top:760px;width:405px">
+      <div class="float-bob">
+        <div class="doc-paper" style="transform:rotate(-2deg)">
+          <div class="lbl-m" style="color:#047857">KITA / INCOME</div>
+          <div class="big-n num" style="color:#047857;margin-top:6px">+₱2,000</div>
+          <div class="lbl-b" style="margin-top:6px">Boundary · Araw</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ev" id="z2-exp" style="left:2355px;top:775px;width:405px">
+      <div class="float-bob">
+        <div class="doc-paper" style="transform:rotate(2deg)">
+          <div class="lbl-m" style="color:#B91C1C">GASTOS / OPS</div>
+          <div class="big-n num" style="color:#B91C1C;margin-top:6px">-₱1,200</div>
+          <div class="lbl-b" style="margin-top:6px">Gas · PMS · Coding</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="line" id="l2" style="left:1920px;top:1145px">Mag-log ng kita o gastos hanggang <span class="hl"><i></i>31 araw</span> sabay-sabay.</div>
+    <div class="hand" id="h2" style="left:1920px;top:1510px">kasama coding days at maintenance</div>
+
+    <!-- ══════════════════ ZONE 3 (Bay x = 4140, 15.2 – 22.8s): TENVI AI WIRE ══════════════════ -->
+    <div class="ghost" id="g3" style="left:4340px;top:270px">AI</div>
+    <div class="kicker grn" id="k3" style="left:3720px;top:205px">01B // TENVI AI SHORTCUT</div>
+
+    <div class="ev" id="z3-prompt" style="left:3720px;top:350px;width:840px">
+      <div class="float-bob">
+        <div class="doc-light">
+          <div class="lbl-m" style="color:#64748B">TENVI AI COMPOSER</div>
+          <div class="lbl-b" style="margin-top:12px;color:#0F172A;min-height:90px" id="z3-typed">Log 2k boundary for Limo Green today</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ev" id="z3-ask" style="left:4030px;top:635px;transform:rotate(-4deg);z-index:8">
+      <div class="stamp yel">WALANG PETSA? MAGTATANONG</div>
+    </div>
+
+    <svg class="anno solid" id="a3" style="position:absolute;left:3860px;top:605px;width:120px;height:210px;overflow:visible" viewBox="0 0 120 210">
+      <path id="p3" d="M 40 0 C 40 80, 50 130, 50 205"/>
+    </svg>
+
+    <div class="ev" id="z3-wired" style="left:3720px;top:815px;width:840px">
+      <div class="float-bob">
+        <div class="doc-dark" style="border-left:8px solid var(--grn)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="lbl-b" style="color:#34D399">Pasok sa Limo Green</span>
+            <span class="big-n num" style="color:#34D399">+₱2,000</span>
+          </div>
+          <div class="lbl-m" style="margin-top:10px;color:#94A3B8">DIREKTA SA LEDGER NG ASSET</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="line" id="l3" style="left:3720px;top:1145px">Sabihin lang minsan, <span class="hl"><i></i>direkta na</span> sa ledger ng asset.</div>
+    <div class="hand" id="h3" style="left:3720px;top:1510px">hindi naliligaw sa general expenses</div>
+
+    <!-- ══════════════════ ZONE 4 (Bay x = 5940, 22.8 – 30.8s): TOKENIZED DRIVER LINK ══════════════════ -->
+    <div class="ghost" id="g4" style="left:6020px;top:270px">HASH</div>
+    <div class="kicker" id="k4" style="left:5520px;top:205px">02 // LINK PARA SA DRIVER</div>
+
+    <div class="ev" id="z4-modal" style="left:5520px;top:350px;width:840px">
+      <div class="float-bob">
+        <div class="doc-light">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="lbl-b">Link ng Upload ng Driver</span>
+            <span class="pill-t" style="background:#ECFDF5;color:#047857">Active · 48h</span>
+          </div>
+          <div class="lbl-m" style="margin-top:18px;color:#64748B">NAKA-LOCK SA SASAKYAN</div>
+          <div class="lbl-b" style="margin-top:4px;color:#1E293B">Limo Green Lang · Pwede I-pause</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ev" id="z4-url" style="left:5520px;top:675px;width:840px">
+      <div class="float-bob">
+        <div class="doc-paper" style="transform:rotate(-1.5deg)">
+          <div class="lbl-m" style="color:#475569">LINK NA IPAPASA SA DRIVER</div>
+          <div class="lbl-b num" style="color:#111827;margin-top:8px">tenvi.app/remit/tok_8f4a…</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ev" id="z4-stamp" style="left:5830px;top:885px;transform:rotate(-5deg);z-index:8">
+      <div class="stamp grn">SHA-256 PROTECTED</div>
+    </div>
+
+    <div class="line" id="l4" style="left:5520px;top:1145px">Isang link kada sasakyan. <span class="hl"><i></i>Walang login</span> sa driver.</div>
+    <div class="hand" id="h4" style="left:5520px;top:1510px">20/hr limit · instant palit ng link</div>
+
+    <!-- ══════════════════ ZONE 5 (Bay x = 7740, 30.8 – 38.6s): ZERO-LOGIN RECEIPT UPLOAD ══════════════════ -->
+    <div class="ghost" id="g5" style="left:7850px;top:270px">8MB</div>
+    <div class="kicker" id="k5" style="left:7320px;top:205px">03A // PORTAL NG DRIVER</div>
+
+    <div class="ev" id="z5-phone" style="left:7320px;top:350px;width:840px">
+      <div class="float-bob">
+        <div class="doc-dark" style="border-top:10px solid var(--yel)">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="lbl-b">Mag-upload ng Remittance</span>
+            <span class="pill-t" style="background:rgba(255,212,0,.16);color:var(--yel)">Today · 1–31d</span>
+          </div>
+          <div style="margin-top:22px;padding:18px 24px;border-radius:16px;background:rgba(255,255,255,.07)">
+            <div class="lbl-m" style="color:#94A3B8">NAKA-PREFILL NA NOTE</div>
+            <div class="lbl-b" style="margin-top:4px;color:#34D399">Boundary</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ev" id="z5-rcp" style="left:7450px;top:735px;width:710px">
+      <div class="float-bob">
+        <div class="doc-paper" style="transform:rotate(2deg)">
+          <div class="lbl-m" style="color:#2563EB">RESIBO NG GCASH / GRABPAY</div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px">
+            <span class="big-n num" style="color:#111827">₱2,000.00</span>
+            <span class="lbl-b num" style="color:#475569">Ref #894210</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <svg class="anno" id="a5" style="position:absolute;left:7342px;top:468px;width:460px;height:135px;overflow:visible;z-index:8" viewBox="0 0 460 135">
+      <rect id="r5" x="10" y="10" width="435" height="114" rx="16"/>
+    </svg>
+
+    <div class="line" id="l5" style="left:7320px;top:1145px">Pipili ng petsa ang driver at <span class="hl"><i></i>mag-upload</span> ng resibo.</div>
+    <div class="hand" id="h5" style="left:7320px;top:1510px">pwede JPG, PNG, WebP hanggang 8 MB</div>
+
+    <!-- ══════════════════ ZONE 6 (Bay x = 9540, 38.6 – 47.6s): FORENSIC CHECK & GEMINI OCR ══════════════════ -->
+    <div class="ghost" id="g6" style="left:9650px;top:270px">409</div>
+    <div class="kicker red" id="k6" style="left:9120px;top:205px">03B // SECURITY AT GEMINI OCR</div>
+
+    <div class="ev" id="z6-scan" style="left:9120px;top:350px;width:840px">
+      <div class="float-bob">
+        <div class="doc-dark" style="position:relative;overflow:hidden">
+          <div class="lbl-m" style="color:#94A3B8">MAGIC BYTES + GEMINI VISION</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px">
+            <span class="lbl-b">GCash · Ref #894210</span>
+            <span class="big-n num" style="color:var(--yel)">₱2,000</span>
+          </div>
+          <div class="laser" id="z6-laser"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ev" id="z6-guard" style="left:9120px;top:635px;width:840px">
+      <div class="float-bob">
+        <div class="doc-paper" style="border-left:10px solid var(--red)">
+          <div class="lbl-m" style="color:#B91C1C">ANTI-FRAUD CHECKS</div>
+          <div class="lbl-b" style="margin-top:10px;color:#111827">SHA-256 Dupes · Petsa · Halaga</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ev" id="z6-stamp" style="left:9320px;top:865px;transform:rotate(-6deg);z-index:8">
+      <div class="stamp">HARANG ANG DUPLICATE 409</div>
+    </div>
+
+    <div class="line" id="l6" style="left:9120px;top:1145px">Bawat file ay bina-validate at <span class="hl r"><i></i>bantay sa daya</span>.</div>
+    <div class="hand" id="h6" style="left:9120px;top:1510px;color:var(--red)">bawal ang inulit na lumang screenshot</div>
+
+    <!-- ══════════════════ ZONE 7 (Bay x = 11340, 47.6 – 54.4s): SIDE-BY-SIDE OWNER REVIEW ══════════════════ -->
+    <div class="ghost" id="g7" style="left:11430px;top:270px">SYNC</div>
+    <div class="kicker grn" id="k7" style="left:10920px;top:205px">03C // VERIFY NG OPERATOR</div>
+
+    <div class="ev" id="z7-rev" style="left:10920px;top:350px;width:840px">
+      <div class="float-bob">
+        <div class="doc-light">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="lbl-b">I-verify ang Screenshot</span>
+            <span class="pill-t" style="background:#FFFBEB;color:#B45309">Naghihintay</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px">
+            <div style="background:#F1F3F6;border-radius:16px;padding:18px">
+              <div class="lbl-m" style="color:#64748B">ORIHINAL</div>
+              <div class="lbl-b" style="margin-top:4px">Private Storage</div>
+            </div>
+            <div style="background:#ECFDF5;border-radius:16px;padding:18px">
+              <div class="lbl-m" style="color:#047857">BINASA NG AI</div>
+              <div class="lbl-b num" style="margin-top:4px;color:#047857">+₱2,000.00</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ev" id="z7-stamp" style="left:11130px;top:675px;transform:rotate(-7deg);z-index:8">
+      <div class="stamp grn">VERIFIED AT PASOK NA</div>
+    </div>
+
+    <div class="ev" id="z7-net" style="left:10920px;top:855px;width:840px">
+      <div class="float-bob">
+        <div class="doc-dark">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span class="lbl-b">Kita ng Limo Green</span>
+            <span class="big-n num" style="color:var(--grn)" id="z7-cnt">₱18,000</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="line" id="l7" style="left:10920px;top:1145px">Ihambing ang resibo bago <span class="hl"><i></i>i-lock</span> sa libro.</div>
+
+    <!-- ══════════════════ ZONE 8 (Bay x = 13140, 54.4 – 60.0s): ARCHITECTURE CLOSE ══════════════════ -->
+    <div class="kicker" id="k8" style="left:12720px;top:205px">SISTEMA // DALOY NG ASSET SA TENVI</div>
+
+    <div class="ev" id="z8-logo" style="left:13030px;top:370px;width:220px;height:220px">
+      <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:220px;height:220px;filter:drop-shadow(0 28px 54px rgba(0,0,0,.7))">
+        <rect width="100" height="100" rx="24" fill="#1E293B"/>
+        <circle cx="50" cy="50" r="35" stroke="#FFFFFF" stroke-width="7"/>
+        <path d="M32 37.5H60M50 37.5V70" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="65.5" cy="37.5" r="4.5" fill="#10B981"/>
+      </svg>
+    </div>
+
+    <div class="ev" id="z8-rails" style="left:12720px;top:670px;width:840px">
+      <div style="display:flex;flex-direction:column;gap:18px">
+        <div class="doc-dark" style="padding:22px 30px;border-left:8px solid var(--yel)"><span class="lbl-b">01 · Kalendaryo at AI Logging</span></div>
+        <div class="doc-dark" style="padding:22px 30px;border-left:8px solid var(--grn)"><span class="lbl-b">02 · SHA-256 Link ng Driver</span></div>
+        <div class="doc-dark" style="padding:22px 30px;border-left:8px solid var(--red)"><span class="lbl-b">03 · OCR Resibo at Fraud Audit</span></div>
+      </div>
+    </div>
+
+    <div class="line" id="l8" style="left:12720px;top:1145px">Bawat boundary, resibo, at gastos <span class="hl"><i></i>malinaw</span>.</div>
+    <div class="credit" id="c8" style="left:12720px;top:1600px">SRC: TENVI ASSET LEDGER AT REMIT PORTAL</div>
+  </div>
+
+  <div class="vig"></div>
+  <div class="grain" id="grain"></div>
+</div>
+
+<!-- Hidden developer scrubber (?debug=1 or H key) -->
+<div id="dbg">
+  <button id="dPlay">Pause</button>
+  <button id="dReset">Restart</button>
+  <input id="dScrub" type="range" min="0" max="1000" value="0">
+  <span id="dClock">0.00s</span>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const W = 1080, H = 1920, DUR = 60.0;
+  const q = new URLSearchParams(location.search);
+  const isClean = q.has('clean');
+  let isMuted = q.has('mute');
+
+  /* Fit vertical 9:16 stage evenly to any display */
+  const stage = $('#stage');
+  const fit = () => {
+    const s = Math.min(innerWidth / W, innerHeight / H);
+    stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+  };
+  addEventListener('resize', fit);
+  fit();
+
+  /* 1. Deterministic 256x256 film grain tile drawn ONCE at setup */
+  {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(256, 256);
+    let seed = 73819;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.floor(rnd() * 255);
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    $('#grain').style.backgroundImage = `url(${c.toDataURL()})`;
+  }
+
+  /* 2. Directional Motion Blur Helpers (feGaussianBlur) */
+  const defs = $('#filters defs');
+  let fc = 0;
+  function makeBlur() {
+    const id = 'mb' + (fc++), NS = 'http://www.w3.org/2000/svg';
+    const f = document.createElementNS(NS, 'filter');
+    f.id = id;
+    f.setAttribute('x', '-70%'); f.setAttribute('y', '-70%');
+    f.setAttribute('width', '240%'); f.setAttribute('height', '240%');
+    const g = document.createElementNS(NS, 'feGaussianBlur');
+    g.setAttribute('stdDeviation', '0 0');
+    f.appendChild(g); defs.appendChild(f);
+    return { url: `url(#${id})`, node: g };
+  }
+  function blurTween(tl, target, at, from, to, dur, { ease = 'power3.out', ax = 1, ay = 0.08 } = {}) {
+    const b = makeBlur(), o = { v: from };
+    tl.set(target, { filter: b.url }, at);
+    tl.to(o, {
+      v: to, duration: dur, ease,
+      onUpdate() { b.node.setAttribute('stdDeviation', `${(o.v * ax).toFixed(2)} ${(o.v * ay).toFixed(2)}`); }
+    }, at);
+    tl.set(target, { filter: 'none' }, at + dur);
+  }
+  const VERT = { ax: 0.1, ay: 1 }, HORZ = { ax: 1, ay: 0.1 };
+
+  /* 3. Word Split per Word (preserve highlight span, tighten trailing punctuation) */
+  $$('.line').forEach(el => {
+    const out = [];
+    el.childNodes.forEach(n => {
+      if (n.nodeType === 3) {
+        const trimmed = n.textContent.trim();
+        if (/^[.,!?;:]+$/.test(trimmed) && out.length > 0) {
+          out[out.length - 1].appendChild(document.createTextNode(trimmed));
+          return;
+        }
+        n.textContent.split(/\s+/).filter(Boolean).forEach(w => {
+          const s = document.createElement('span');
+          s.className = 'w';
+          s.textContent = w;
+          out.push(s);
+        });
+      } else {
+        const s = document.createElement('span');
+        s.className = 'w';
+        s.appendChild(n.cloneNode(true));
+        out.push(s);
+      }
+    });
+    el.textContent = '';
+    out.forEach(s => el.appendChild(s));
+  });
+
+  /* 4. Synthesized Documentary Web Audio SFX Engine (no external assets needed) */
+  let audioCtx = null;
+  let noiseBuf = null;
+  const playedCues = new Set();
+  function ensureAudio() {
+    if (isClean || isMuted || audioCtx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      audioCtx = new AC();
+      noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.6, audioCtx.sampleRate);
+      const ch = noiseBuf.getChannelData(0);
+      let s = 19283;
+      for (let i = 0; i < ch.length; i++) {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        ch[i] = (s / 4294967296) * 2 - 1;
+      }
+    } catch (_) {}
+  }
+  function unlockAudio() {
+    ensureAudio();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  if (!isClean) {
+    ensureAudio();
+    addEventListener('pointerdown', unlockAudio, { passive: true });
+    addEventListener('keydown', unlockAudio, { passive: true });
+  }
+  function sfxStamp() {
+    if (isClean || isMuted || !audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(145, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.19);
+  }
+  function sfxSwipe() {
+    if (isClean || isMuted || !audioCtx || audioCtx.state !== 'running' || !noiseBuf) return;
+    const now = audioCtx.currentTime;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuf;
+    const f = audioCtx.createBiquadFilter();
+    f.type = 'bandpass'; f.Q.value = 2.4;
+    f.frequency.setValueAtTime(750, now);
+    f.frequency.exponentialRampToValueAtTime(2400, now + 0.28);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.08, now + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+    src.connect(f).connect(g).connect(audioCtx.destination);
+    src.start(now); src.stop(now + 0.32);
+  }
+  function sfxWhoosh() {
+    if (isClean || isMuted || !audioCtx || audioCtx.state !== 'running' || !noiseBuf) return;
+    const now = audioCtx.currentTime;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuf;
+    const f = audioCtx.createBiquadFilter();
+    f.type = 'lowpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(180, now);
+    f.frequency.exponentialRampToValueAtTime(860, now + 0.24);
+    f.frequency.exponentialRampToValueAtTime(160, now + 0.56);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.22);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+    src.connect(f).connect(g).connect(audioCtx.destination);
+    src.start(now); src.stop(now + 0.60);
+  }
+  function sfxLock(high = false) {
+    if (isClean || isMuted || !audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const notes = high ? [523.25, 659.25, 783.99] : [440, 587.33];
+    notes.forEach((hz, idx) => {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, now + idx * 0.06);
+      g.gain.setValueAtTime(0.001, now + idx * 0.06);
+      g.gain.exponentialRampToValueAtTime(0.075, now + idx * 0.06 + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.28);
+      osc.connect(g).connect(audioCtx.destination);
+      osc.start(now + idx * 0.06); osc.stop(now + idx * 0.06 + 0.30);
+    });
+  }
+  const SFX_CUES = [
+    { at: 1.05, fn: sfxStamp },
+    { at: 4.55, fn: sfxSwipe },
+    { at: 6.35, fn: sfxWhoosh },
+    { at: 11.75, fn: sfxSwipe },
+    { at: 14.75, fn: sfxWhoosh },
+    { at: 18.2, fn: sfxStamp },
+    { at: 20.1, fn: sfxSwipe },
+    { at: 22.35, fn: sfxWhoosh },
+    { at: 26.2, fn: sfxStamp },
+    { at: 27.95, fn: sfxSwipe },
+    { at: 30.35, fn: sfxWhoosh },
+    { at: 35.8, fn: sfxSwipe },
+    { at: 38.15, fn: sfxWhoosh },
+    { at: 42.1, fn: sfxStamp },
+    { at: 44.35, fn: sfxSwipe },
+    { at: 47.15, fn: sfxWhoosh },
+    { at: 49.7, fn: sfxStamp },
+    { at: 51.4, fn: sfxSwipe },
+    { at: 53.95, fn: sfxWhoosh },
+    { at: 55.6, fn: () => sfxLock(true) },
+  ];
+
+  /* 5. Continuous Camera Rig (#world) & Deterministic Loop Render */
+  const rig = $('#world'), grainEl = $('#grain');
+  const floatBobs = $$('.float-bob');
+  const C = { x: 540, y: 960, z: 1 };
+
+  function applyCam() {
+    rig.style.transform = `translate(${(W / 2 - C.x * C.z).toFixed(2)}px, ${(H / 2 - C.y * C.z).toFixed(2)}px) scale(${C.z.toFixed(4)})`;
+  }
+
+  function render(t) {
+    applyCam();
+    const k = Math.floor(t * 12);
+    grainEl.style.transform = `translate(${((k * 37) % 60) - 30}px, ${((k * 61) % 60) - 30}px)`;
+
+    floatBobs.forEach((el, idx) => {
+      const y = Math.sin(t * (1.85 + (idx % 3) * 0.25) + idx * 1.3) * 14;
+      const r = Math.cos(t * (1.2 + (idx % 4) * 0.2) + idx) * 1.1;
+      el.style.transform = `translateY(${y.toFixed(1)}px) rotate(${r.toFixed(2)}deg)`;
+    });
+
+    if (!tl.paused() && !isClean) {
+      if (t < 0.2) playedCues.clear();
+      for (let i = 0; i < SFX_CUES.length; i++) {
+        if (!playedCues.has(i) && t >= SFX_CUES[i].at && t < SFX_CUES[i].at + 0.14) {
+          playedCues.add(i);
+          SFX_CUES[i].fn();
+        }
+      }
+    }
+  }
+
+  /* 6. Documentary Animation Helpers */
+  const tl = gsap.timeline({ paused: true });
+  const words = el => $$('.w', el);
+  const say = (sel, at, { dur = 0.50, st = 0.07 } = {}) => {
+    const el = $(sel), ws = words(el);
+    tl.set(el, { opacity: 1 }, at);
+    tl.fromTo(ws, { opacity: 0, yPercent: 55, scaleY: 1.24 },
+      { opacity: 1, yPercent: 0, scaleY: 1, duration: dur, ease: 'power4.out', stagger: st, immediateRender: false }, at);
+    blurTween(tl, el, at, 20, 0, dur + st * ws.length * 0.7, VERT);
+    $$('.hl i', el).forEach((h, i) => {
+      const hlWord = h.closest('.w');
+      const idx = Math.max(0, ws.indexOf(hlWord));
+      tl.fromTo(h, { scaleX: 0 }, { scaleX: 1, duration: 0.32, ease: 'power3.out', immediateRender: false }, at + idx * st + 0.16 + i * 0.1);
+    });
+  };
+  const unsay = (sel, at, { dur = 0.34 } = {}) => {
+    const el = $(sel), ws = words(el);
+    tl.to(ws, { opacity: 0, yPercent: -50, duration: dur, ease: 'power2.in', stagger: 0.02 }, at);
+    blurTween(tl, el, at, 0, 26, dur + 0.08, { ease: 'power2.in', ...VERT });
+    tl.set(el, { opacity: 0 }, at + dur + 0.12);
+  };
+  const fly = (sel, at, { from = { x: 0, y: 65, rotate: 0, scale: 1.04 }, dur = 0.85, ease = 'power4.out' } = {}) => {
+    const el = $(sel);
+    tl.fromTo(el, { opacity: 0, ...from },
+      { opacity: 1, x: 0, y: 0, rotate: 0, scale: 1, duration: dur, ease, immediateRender: false }, at);
+    blurTween(tl, el, at, 30, 0, dur * 0.72, Math.abs(from.x || 0) > Math.abs(from.y || 0) ? HORZ : VERT);
+  };
+  const slam = (sel, at) => {
+    const el = $(sel);
+    tl.fromTo(el, { opacity: 0, scale: 2.2, rotate: -14 },
+      { opacity: 1, scale: 1, duration: 0.34, ease: 'power3.out', immediateRender: false }, at);
+  };
+  const draw = (sel, at, dur = 0.68) => {
+    const p = $(sel);
+    tl.set(p, { opacity: 0 }, 0);
+    tl.set(p, { opacity: 1 }, at);
+    const o = { v: 0 };
+    tl.fromTo(o, { v: 0 }, {
+      v: 1, duration: dur, ease: 'power2.inOut', immediateRender: false,
+      onUpdate() { p.style.clipPath = `inset(-250px ${(1 - o.v) * 100}% -250px -250px)`; }
+    }, at);
+  };
+  const typeOn = (el, at, dur) => {
+    const str = el.dataset.full || (el.dataset.full = el.textContent);
+    const o = { i: 0 };
+    tl.set(el, { textContent: '' }, at);
+    tl.fromTo(o, { i: 0 }, {
+      i: str.length, duration: dur, ease: 'none', immediateRender: false,
+      onUpdate() { el.textContent = str.slice(0, Math.round(o.i)); }
+    }, at);
+  };
+  const countNum = (el, at, dur, from, to, fmt) => {
+    const o = { v: from };
+    tl.fromTo(o, { v: from }, {
+      v: to, duration: dur, ease: 'power3.out', immediateRender: false,
+      onUpdate() { el.textContent = fmt(Math.round(o.v)); }
+    }, at);
+  };
+  const look = (at, x, y, z, dur = 1.2, ease = 'sine.inOut') =>
+    tl.to(C, { x, y, z, duration: dur, ease }, at);
+  const home = (at, bayX, dur = 1.05) => look(at, bayX, 960, 1.0, dur, 'power2.inOut');
+  const into = (cutAt, x, y, z) => tl.to(C, { x, y, z, duration: 0.72, ease: 'power2.in' }, cutAt - 0.72);
+  const settle = (cutAt, x, y, z) => tl.to(C, { x, y, z: z * 0.94, duration: 0.85, ease: 'power3.out' }, cutAt);
+  const breath = (a, b, z = 1.028) => tl.to(C, { z, duration: b - a, ease: 'sine.inOut' }, a);
+
+  /* Reset mutable attributes on t=0 */
+  tl.set(C, { x: 380, y: 510, z: 1.56 }, 0);
+
+  /* ═══════════════ ZONE 1 (0.0 – 6.8s, Bay 540): HOOK ═══════════════ */
+  tl.fromTo('#g1', { opacity: 0, y: 36 }, { opacity: 1, y: 0, duration: 1.0, ease: 'power2.out' }, 0.15);
+  fly('#z1-slip', 0.25, { from: { x: -120, y: 40, rotate: -6, scale: 1.06 } });
+  slam('#z1-stamp', 1.05);
+  look(1.55, 650, 840, 1.38, 1.15);
+  fly('#z1-card', 1.7, { from: { x: 140, y: 50, rotate: 4, scale: 0.94 } });
+  home(2.9, 540, 1.0);
+  tl.fromTo('#k1', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 3.3);
+  say('#l1', 3.95);
+  draw('#p1', 4.5, 0.7);
+  tl.fromTo('#h1', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 4.95);
+  breath(3.9, 6.0, 1.025);
+  unsay('#l1', 5.85); tl.to(['#k1', '#h1', '#p1'], { opacity: 0, duration: 0.3 }, 5.85);
+
+  /* ═══════════════ ZONE 2 (6.8 – 15.2s, Bay 2340): MANUAL CALENDAR LEDGER ═══════════════ */
+  into(6.8, 2280, 560, 1.32); settle(6.8, 2340, 560, 1.2);
+  tl.fromTo('#g2', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 1.0 }, 6.85);
+  fly('#z2-cal', 6.9, { from: { y: 80, scale: 0.94 } });
+  look(8.3, 2340, 820, 1.15, 1.1);
+  fly('#z2-inc', 8.5, { from: { x: -120, y: 60, scale: 0.94 } });
+  fly('#z2-exp', 9.0, { from: { x: 120, y: 60, scale: 0.94 } });
+  countNum($('#z2-yield'), 9.2, 0.95, 18000, 20000, n => `₱${n.toLocaleString('en-US')} Kita`);
+  home(10.1, 2340, 1.0);
+  tl.fromTo('#k2', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4 }, 10.6);
+  say('#l2', 11.15);
+  tl.fromTo('#h2', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45 }, 12.3);
+  breath(11.1, 14.3, 1.025);
+  unsay('#l2', 14.15); tl.to(['#k2', '#h2'], { opacity: 0, duration: 0.3 }, 14.15);
+
+  /* ═══════════════ ZONE 3 (15.2 – 22.8s, Bay 4140): TENVI AI WIRE ═══════════════ */
+  into(15.2, 4120, 520, 1.32); settle(15.2, 4140, 520, 1.2);
+  tl.fromTo('#g3', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 1.0 }, 15.25);
+  fly('#z3-prompt', 15.3, { from: { y: 70, scale: 0.94 } });
+  typeOn($('#z3-typed'), 15.85, 1.75);
+  slam('#z3-ask', 18.2);
+  look(17.7, 4140, 820, 1.14, 1.05);
+  draw('#p3', 18.1, 0.55);
+  fly('#z3-wired', 18.4, { from: { y: 70, scale: 0.95 } });
+  home(19.0, 4140, 0.95);
+  tl.fromTo('#k3', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4 }, 19.35);
+  say('#l3', 19.8);
+  tl.fromTo('#h3', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45 }, 20.8);
+  breath(19.9, 22.0, 1.025);
+  unsay('#l3', 21.85); tl.to(['#k3', '#h3', '#p3'], { opacity: 0, duration: 0.3 }, 21.85);
+
+  /* ═══════════════ ZONE 4 (22.8 – 30.8s, Bay 5940): DRIVER LINK MODAL ═══════════════ */
+  into(22.8, 5940, 540, 1.32); settle(22.8, 5940, 530, 1.2);
+  tl.fromTo('#g4', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 1.0 }, 22.85);
+  fly('#z4-modal', 22.9, { from: { y: 70, scale: 0.95 } });
+  look(24.4, 5940, 790, 1.15, 1.15);
+  fly('#z4-url', 24.6, { from: { y: 50, rotate: -4 } });
+  slam('#z4-stamp', 26.2);
+  home(26.75, 5940, 0.95);
+  tl.fromTo('#k4', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4 }, 27.15);
+  say('#l4', 27.6);
+  tl.fromTo('#h4', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45 }, 28.7);
+  breath(27.7, 30.0, 1.025);
+  unsay('#l4', 29.85); tl.to(['#k4', '#h4'], { opacity: 0, duration: 0.3 }, 29.85);
+
+  /* ═══════════════ ZONE 5 (30.8 – 38.6s, Bay 7740): DRIVER PORTAL RECEIPT ═══════════════ */
+  into(30.8, 7740, 540, 1.32); settle(30.8, 7740, 530, 1.2);
+  tl.fromTo('#g5', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 1.0 }, 30.85);
+  fly('#z5-phone', 30.9, { from: { y: 80, scale: 0.95 } });
+  draw('#r5', 32.1, 0.65);
+  look(32.8, 7740, 810, 1.16, 1.1);
+  fly('#z5-rcp', 33.1, { from: { x: 160, y: 70, rotate: 6 } });
+  home(34.5, 7740, 0.95);
+  tl.fromTo('#k5', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4 }, 34.9);
+  say('#l5', 35.35);
+  tl.fromTo('#h5', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45 }, 36.4);
+  breath(35.4, 37.8, 1.025);
+  unsay('#l5', 37.65); tl.to(['#k5', '#h5', '#r5'], { opacity: 0, duration: 0.3 }, 37.65);
+
+  /* ═══════════════ ZONE 6 (38.6 – 47.6s, Bay 9540): BINARY SECURITY & OCR ═══════════════ */
+  into(38.6, 9540, 500, 1.32); settle(38.6, 9540, 500, 1.2);
+  tl.fromTo('#g6', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 1.0 }, 38.65);
+  fly('#z6-scan', 38.7, { from: { y: 70, scale: 0.95 } });
+  tl.fromTo('#z6-laser', { y: 10 }, { y: 155, duration: 0.9, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 39.2);
+  look(40.5, 9540, 770, 1.15, 1.1);
+  fly('#z6-guard', 40.7, { from: { y: 65, scale: 0.95 } });
+  slam('#z6-stamp', 42.1);
+  home(43.2, 9540, 0.95);
+  tl.fromTo('#k6', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4 }, 43.6);
+  say('#l6', 44.05);
+  tl.fromTo('#h6', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45 }, 45.2);
+  breath(44.1, 46.8, 1.025);
+  unsay('#l6', 46.65); tl.to(['#k6', '#h6'], { opacity: 0, duration: 0.3 }, 46.65);
+
+  /* ═══════════════ ZONE 7 (47.6 – 54.4s, Bay 11340): OWNER REVIEW -> LOCKED LEDGER ═══════════════ */
+  into(47.6, 11340, 520, 1.32); settle(47.6, 11340, 520, 1.2);
+  tl.fromTo('#g7', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 1.0 }, 47.65);
+  fly('#z7-rev', 47.7, { from: { y: 75, scale: 0.95 } });
+  slam('#z7-stamp', 49.7);
+  look(49.4, 11340, 810, 1.15, 0.95);
+  fly('#z7-net', 49.9, { from: { y: 60 } });
+  countNum($('#z7-cnt'), 50.1, 0.85, 18000, 20000, n => `₱${n.toLocaleString('en-US')}`);
+  home(50.65, 11340, 0.75);
+  tl.fromTo('#k7', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4 }, 50.95);
+  say('#l7', 51.15, { dur: 0.48, st: 0.07 });
+  breath(51.8, 53.6, 1.025);
+  unsay('#l7', 53.55); tl.to('#k7', { opacity: 0, duration: 0.3 }, 53.55);
+
+  /* ═══════════════ ZONE 8 (54.4 – 60.0s, Bay 13140): ARCHITECTURE CLOSE ═══════════════ */
+  into(54.4, 13140, 480, 1.65); settle(54.4, 13140, 500, 1.28);
+  fly('#z8-logo', 54.45, { from: { scale: 0.72, y: 40 }, dur: 0.75 });
+  fly('#z8-rails', 55.1, { from: { y: 60, scale: 0.96 }, dur: 0.75 });
+  home(55.7, 13140, 0.95);
+  tl.fromTo('#k8', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4 }, 56.1);
+  say('#l8', 56.5);
+  tl.fromTo('#c8', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.5 }, 57.5);
+  breath(56.7, DUR, 1.03);
+  tl.to({}, { duration: 0.01 }, DUR);
+
+  /* 7. Loop, Deterministic Seek & Controls */
+  const dbg = $('#dbg'), sc = $('#dScrub'), ck = $('#dClock'), dPlay = $('#dPlay');
+  let drag = false;
+  (function frame() {
+    const t = tl.time();
+    render(t);
+    ck.textContent = t.toFixed(2) + 's';
+    if (!drag) sc.value = String((t / DUR) * 1000);
+    requestAnimationFrame(frame);
+  })();
+
+  const toggle = () => {
+    if (tl.paused() || tl.progress() >= 1) {
+      if (tl.progress() >= 1) tl.progress(0);
+      tl.play(); dPlay.textContent = 'Pause';
+    } else {
+      tl.pause(); dPlay.textContent = 'Play';
+    }
+  };
+  dPlay.onclick = toggle;
+  $('#dReset').onclick = () => { playedCues.clear(); tl.pause(0); tl.play(); dPlay.textContent = 'Pause'; };
+  sc.addEventListener('pointerdown', () => { drag = true; tl.pause(); dPlay.textContent = 'Play'; });
+  addEventListener('pointerup', () => { drag = false; });
+  sc.addEventListener('input', () => { tl.pause(); tl.time((sc.value / 1000) * DUR, false); render(tl.time()); });
+  addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); toggle(); }
+    if (/^[rR]$/.test(e.key)) { playedCues.clear(); tl.pause(0); tl.play(); }
+    if (/^[hH]$/.test(e.key)) dbg.classList.toggle('on');
+    if (/^[mM]$/.test(e.key)) isMuted = !isMuted;
+  });
+  if (q.has('debug')) dbg.classList.add('on');
+  tl.eventCallback('onComplete', () => { playedCues.clear(); tl.play(0); });
+
+  const seek = t => {
+    tl.pause(t, false);
+    if (gsap.ticker.tick) gsap.ticker.tick();
+    render(t);
+  };
+  window.OPENER = { W, H, DURATION: DUR, tl, seek, ready: false };
+
+  document.fonts.ready.then(() => {
+    applyCam();
+    window.OPENER.ready = true;
+    if (!isClean) tl.play(0);
+    else seek(0);
+  });
+})();
+</script>
+</body>
+</html>
