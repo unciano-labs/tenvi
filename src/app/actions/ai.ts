@@ -6,8 +6,7 @@ import { ParsedFinancialIntent } from '@/lib/ai/financialParser';
 import {
   fetchUserFinancialContext,
   buildGeminiChatPrompt,
-  commitAITransaction,
-  commitAIMultipleTransactions,
+  processResolvedGeminiTransaction,
   executeFallbackLocalChat,
   ChatHistoryItem,
 } from '@/lib/ai/financialContext';
@@ -31,6 +30,7 @@ export interface AITransactionItem {
   paymentMethod: string;
   creditCardName?: string | null;
   savingsName?: string | null;
+  propertyId?: string | null;
   propertyName?: string | null;
   categoryName?: string | null;
   occurredOn: string;
@@ -42,6 +42,7 @@ export interface AIChatMessage {
   sender: 'user' | 'assistant';
   text: string;
   timestamp: string;
+  createdAtMs?: number;
   imageUrl?: string;
   fileName?: string;
   fileType?: 'image' | 'pdf';
@@ -296,110 +297,28 @@ export async function processAIChatMessageAction(
 
           if (
             parsedResult.intent === 'log_multiple_transactions' ||
+            parsedResult.intent === 'log_transaction' ||
             (Array.isArray(parsedResult.transactions) && parsedResult.transactions.length > 0)
           ) {
-            const txList = Array.isArray(parsedResult.transactions) ? parsedResult.transactions : [];
-            if (txList.length > 0) {
-              const itemsToCommit = txList.map((item: any) => ({
-                kind: (item.kind || 'income') as 'expense' | 'income',
-                amount: Number(item.amount || 0),
-                categoryId: item.categoryId || null,
-                paymentMethod: item.paymentMethod || 'cash',
-                creditCardId: item.paymentMethod === 'credit_card' ? item.creditCardId || null : null,
-                savingsId: item.savingsId || null,
-                propertyId: item.propertyId || null,
-                occurredOn: item.occurredOn || ctx.todayISO,
-                note: item.note || 'Asset Daily Boundary',
-                creditCardName: item.creditCardName || null,
-                savingsName: item.savingsName || null,
-                propertyName: item.propertyName || null,
-                categoryName: item.categoryName || 'Asset Revenue',
-              }));
-
-              const savedTransactions = await commitAIMultipleTransactions({
-                supabase,
-                userId: user.id,
-                transactions: itemsToCommit,
-              });
-
-              return {
-                reply: parsedResult.reply,
-                pendingState: null,
-                quickReplies: parsedResult.quickReplies || [
-                  'Which card is best to swipe today?',
-                  'How much did I spend this month?',
-                ],
-                transactions: savedTransactions,
-              };
-            }
-          }
-
-          if (parsedResult.intent === 'log_transaction') {
-            const tx = parsedResult.transaction || {};
-            const missing = Array.isArray(parsedResult.missingFields) ? parsedResult.missingFields : [];
-
-            if (missing.length > 0) {
-              const updatedPending: ParsedFinancialIntent = {
-                kind: tx.kind || pendingState?.kind || 'expense',
-                amount: tx.amount != null ? Number(tx.amount) : pendingState?.amount,
-                paymentMethod: tx.paymentMethod || pendingState?.paymentMethod,
-                creditCardId: tx.creditCardId || pendingState?.creditCardId,
-                creditCardName: tx.creditCardName || pendingState?.creditCardName,
-                savingsId: tx.savingsId || pendingState?.savingsId,
-                savingsName: tx.savingsName || pendingState?.savingsName,
-                propertyId: tx.propertyId || pendingState?.propertyId,
-                propertyName: tx.propertyName || pendingState?.propertyName,
-                categoryId: tx.categoryId || pendingState?.categoryId,
-                categoryName: tx.categoryName || pendingState?.categoryName,
-                occurredOn: tx.occurredOn || pendingState?.occurredOn || ctx.todayISO,
-                note: tx.note || pendingState?.note || 'Transaction',
-                missingFields: missing,
-                confidence: 0.95,
-              };
-
-              return {
-                reply: parsedResult.reply,
-                quickReplies: parsedResult.quickReplies || [],
-                pendingState: updatedPending,
-              };
-            }
-
-            const finalKind = tx.kind || 'expense';
-            const finalAmount = Number(tx.amount || 0);
-            const finalPaymentMethod = tx.paymentMethod || 'cash';
-            const finalDate = tx.occurredOn || ctx.todayISO;
-            const finalNote = tx.note || (finalKind === 'expense' ? 'Expense' : 'Income');
-            const finalCardId = finalPaymentMethod === 'credit_card' ? tx.creditCardId || null : null;
-            const finalSavingsId = tx.savingsId || null;
-            const finalPropertyId = tx.propertyId || null;
-            const finalCategoryId = tx.categoryId || null;
-
-            const savedTransaction = await commitAITransaction({
+            const resolved = await processResolvedGeminiTransaction({
+              parsedResult,
+              message: trimmedMessage,
+              ctx,
+              pendingState,
               supabase,
               userId: user.id,
-              kind: finalKind,
-              amount: finalAmount,
-              categoryId: finalCategoryId,
-              paymentMethod: finalPaymentMethod,
-              creditCardId: finalCardId,
-              savingsId: finalSavingsId,
-              propertyId: finalPropertyId,
-              occurredOn: finalDate,
-              note: finalNote,
-              creditCardName: tx.creditCardName,
-              savingsName: tx.savingsName,
-              propertyName: tx.propertyName,
-              categoryName: tx.categoryName,
             });
 
             return {
-              reply: parsedResult.reply,
-              pendingState: null,
-              quickReplies: parsedResult.quickReplies || [
-                'Which card is best to swipe today?',
-                'How much did I spend this month?',
-              ],
-              transaction: savedTransaction,
+              reply: resolved.reply,
+              pendingState: resolved.pendingState,
+              quickReplies: resolved.quickReplies.length > 0
+                ? resolved.quickReplies
+                : resolved.pendingState
+                ? []
+                : ['Which card is best to swipe today?', 'How much did I spend this month?'],
+              transaction: resolved.transaction || undefined,
+              transactions: resolved.transactions || undefined,
             };
           }
         }
@@ -453,10 +372,11 @@ export async function undoAITransactionAction(
   // Revert savings balance if this transaction was connected to savings
   const { data: tx } = await supabase
     .from('bili_transactions')
-    .select('id, kind, amount, savings_id')
+    .select('id, kind, amount, savings_id, property_id')
     .eq('id', transactionId)
     .eq('website_id', WEBSITE_ID)
     .eq('user_id', user.id)
+    .is('deleted_at', null)
     .maybeSingle();
 
   if (tx && tx.savings_id) {
@@ -486,7 +406,7 @@ export async function undoAITransactionAction(
 
   const { error } = await supabase
     .from('bili_transactions')
-    .delete()
+    .update({ deleted_at: new Date().toISOString() })
     .eq('id', transactionId)
     .eq('website_id', WEBSITE_ID)
     .eq('user_id', user.id);
@@ -501,6 +421,10 @@ export async function undoAITransactionAction(
   revalidatePath('/dashboard/cards');
   revalidatePath('/dashboard/savings');
   revalidatePath('/dashboard/properties');
+  revalidatePath('/dashboard/properties', 'layout');
+  if (tx?.property_id) {
+    revalidatePath(`/dashboard/properties/${tx.property_id}`);
+  }
 
   return { success: true };
 }
@@ -525,9 +449,49 @@ export async function undoAIMultipleTransactionsAction(
     return { success: true };
   }
 
+  const { data: existingRows } = await supabase
+    .from('bili_transactions')
+    .select('id, kind, amount, savings_id, property_id')
+    .in('id', transactionIds)
+    .eq('website_id', WEBSITE_ID)
+    .eq('user_id', user.id)
+    .is('deleted_at', null);
+
+  if (existingRows && existingRows.length > 0) {
+    const savingsRevertDeltas = new Map<string, number>();
+    for (const row of existingRows) {
+      if (!row.savings_id) continue;
+      const delta = row.kind === 'income' ? -Number(row.amount || 0) : Number(row.amount || 0);
+      savingsRevertDeltas.set(row.savings_id, (savingsRevertDeltas.get(row.savings_id) || 0) + delta);
+    }
+    for (const [sid, delta] of savingsRevertDeltas.entries()) {
+      if (delta === 0) continue;
+      const { data: account } = await supabase
+        .from('bili_savings')
+        .select('id, current_balance')
+        .eq('id', sid)
+        .eq('website_id', WEBSITE_ID)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (account) {
+        const reverted = Math.max(0, Number(account.current_balance || 0) + delta);
+        await supabase
+          .from('bili_savings')
+          .update({
+            current_balance: reverted,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', sid)
+          .eq('website_id', WEBSITE_ID)
+          .eq('user_id', user.id);
+      }
+    }
+  }
+
   const { error } = await supabase
     .from('bili_transactions')
-    .delete()
+    .update({ deleted_at: new Date().toISOString() })
     .in('id', transactionIds)
     .eq('website_id', WEBSITE_ID)
     .eq('user_id', user.id);
@@ -542,6 +506,15 @@ export async function undoAIMultipleTransactionsAction(
   revalidatePath('/dashboard/cards');
   revalidatePath('/dashboard/savings');
   revalidatePath('/dashboard/properties');
+  revalidatePath('/dashboard/properties', 'layout');
+  const uniquePropIds = new Set(
+    (existingRows || [])
+      .map((r: any) => r.property_id)
+      .filter((id: any): id is string => typeof id === 'string' && id.length > 0)
+  );
+  for (const pid of uniquePropIds) {
+    revalidatePath(`/dashboard/properties/${pid}`);
+  }
 
   return { success: true };
 }

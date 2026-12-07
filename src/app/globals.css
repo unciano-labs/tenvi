@@ -256,6 +256,60 @@
   animation-delay: calc(min(var(--stagger, 0), 5) * 50ms);
 }
 
+/* Tenvi AI message send: slow, silk-smooth rise from the composer */
+@keyframes tenvi-chat-send-user {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tenvi-chat-enter-assistant {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tenvi-chat-composer-send {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: translateY(1px) scale(0.988);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@utility motion-chat-send-user {
+  transform-origin: bottom right;
+  animation: tenvi-chat-send-user 660ms var(--ease-out) both;
+  will-change: transform, opacity;
+}
+
+@utility motion-chat-enter-assistant {
+  transform-origin: bottom left;
+  animation: tenvi-chat-enter-assistant 580ms var(--ease-out) 140ms both;
+  will-change: transform, opacity;
+}
+
+@utility motion-chat-composer-send {
+  animation: tenvi-chat-composer-send 560ms var(--ease-spring-soft) both;
+}
+
 /* Interactive surface (clickable cards): quiet hover elevation + press */
 @utility motion-surface {
   transition: box-shadow var(--motion-fast) var(--ease-in-out),

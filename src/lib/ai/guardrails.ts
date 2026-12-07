@@ -46,20 +46,21 @@ export function hasFinancialOrTenviRelevance(message: string): boolean {
     return true;
   }
 
-  // Tenvi domain terms
+  // Tenvi domain terms, analytics & asset logging
   if (
-    /\b(tenvi|dashboard|ledger|statement|statements|cutoff|cut-off|unbilled|receivable|receivables|pautang|utang|payable|payables|split|splits|savings|vault|vaults|stash|runway|emergency|float|swipe|card|cards)\b/i.test(
+    /\b(tenvi|dashboard|ledger|statement|statements|cutoff|cut-off|unbilled|receivable|receivables|pautang|utang|payable|payables|split|splits|savings|vault|vaults|stash|runway|emergency|float|swipe|card|cards|boundary|asset|assets|property|properties|vehicle|vehicles|unit|fleet|rental|kita|earnings|revenue|driver|maintenance|repair|log|record|analyze|analyse|analysis|total|cashflow|summary|breakdown|overview|report|spending|month|monthly|week|weekly|year|yearly|today|yesterday|january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\b/i.test(
       lower
-    )
+    ) ||
+    lower.includes('cash flow')
   ) {
     return true;
   }
 
-  // Currency or numeric amounts
+  // Currency or numeric amounts (including shorthand like "2k", "1.5k")
   if (
     /[₱$€£]/.test(lower) ||
     /\b(php|pesos?|centavos?|bucks)\b/i.test(lower) ||
-    /\b\d+(\.\d{1,2})?\b/.test(lower)
+    /\b\d+(?:\.\d{1,2})?\s*k?\b/i.test(lower)
   ) {
     return true;
   }

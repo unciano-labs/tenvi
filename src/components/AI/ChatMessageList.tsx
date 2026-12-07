@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useEffect, useState } from 'react';
-import { FileText, ImageIcon } from 'lucide-react';
+import { FileText, ImageIcon, ArrowRight } from 'lucide-react';
 import { TenviIcon } from '@/components/ui/TenviIcon';
 import { isPdfMedia, isHeicMedia, shouldDisplayFileNameFallback } from './mediaUtils';
 import { MarkdownMessage } from './MarkdownMessage';
@@ -88,6 +88,7 @@ interface UserMessageMediaProps {
   fileName?: string;
   fileType?: 'image' | 'pdf';
   messageText?: string;
+  onLoad?: () => void;
 }
 
 /**
@@ -99,6 +100,7 @@ function UserMessageMedia({
   fileName,
   fileType,
   messageText,
+  onLoad,
 }: UserMessageMediaProps) {
   const [hasError, setHasError] = useState(false);
 
@@ -151,6 +153,7 @@ function UserMessageMedia({
           alt={fileName || 'Uploaded receipt'}
           className="max-h-56 w-auto max-w-full rounded-2xl object-contain block"
           loading="lazy"
+          onLoad={onLoad}
           onError={() => setHasError(true)}
         />
       </div>
@@ -201,18 +204,106 @@ export function ChatMessageList({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const isNearBottomRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+  const programmaticScrollUntilRef = useRef(0);
+  const prevLastUserMsgIdRef = useRef<string | null>(null);
+  const hasMountedScrollRef = useRef(false);
+  // Locks each message's entrance animation class on first render within this mount
+  // so SSE delta updates never restart the slow send animation or replay stale history on reopen.
+  const entryAnimationClassByIdRef = useRef<Map<string, string>>(new Map());
 
-  // Monitor user scroll so we never hijack when user manually browses older messages
+  const getEntryAnimationClass = (msg: AIChatMessage): string => {
+    const cached = entryAnimationClassByIdRef.current.get(msg.id);
+    if (cached !== undefined) return cached;
+
+    const ageMs = typeof msg.createdAtMs === 'number' ? Date.now() - msg.createdAtMs : Infinity;
+    const isFreshSend = msg.id !== 'welcome-msg' && ageMs >= -50 && ageMs < 1500;
+    const cls = isFreshSend
+      ? msg.sender === 'user'
+        ? 'motion-chat-send-user'
+        : 'motion-chat-enter-assistant'
+      : '';
+    entryAnimationClassByIdRef.current.set(msg.id, cls);
+    return cls;
+  };
+
+  const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    if (behavior === 'smooth') {
+      programmaticScrollUntilRef.current = Date.now() + 800;
+    }
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior,
+    });
+  };
+
+  // Monitor user scroll so we never hijack when user manually scrolls up to browse history,
+  // while never cancelling an in-flight programmatic smooth scroll when a new message was sent.
   const handleScroll = () => {
     const el = scrollContainerRef.current;
     if (!el) return;
-    const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    isNearBottomRef.current = distanceToBottom < 75;
+
+    const currentTop = el.scrollTop;
+    const scrolledUp = currentTop < lastScrollTopRef.current - 4;
+    lastScrollTopRef.current = currentTop;
+
+    const distanceToBottom = el.scrollHeight - currentTop - el.clientHeight;
+    if (distanceToBottom < 75) {
+      isNearBottomRef.current = true;
+      return;
+    }
+
+    if (scrolledUp || Date.now() >= programmaticScrollUntilRef.current) {
+      isNearBottomRef.current = false;
+    }
   };
 
   useEffect(() => {
+    let latestUserMsgId: string | null = null;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].sender === 'user') {
+        latestUserMsgId = messages[i].id;
+        break;
+      }
+    }
+
+    const isNewUserMessage =
+      Boolean(latestUserMsgId) && latestUserMsgId !== prevLastUserMsgIdRef.current;
+    if (latestUserMsgId !== prevLastUserMsgIdRef.current) {
+      prevLastUserMsgIdRef.current = latestUserMsgId;
+    }
+
+    // Always force-anchor to the bottom whenever the user sends a new message
+    // (even if they had previously scrolled up to read earlier messages).
+    if (isNewUserMessage) {
+      isNearBottomRef.current = true;
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          scrollToBottom('smooth');
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        if (raf2) window.cancelAnimationFrame(raf2);
+      };
+    }
+
+    if (!hasMountedScrollRef.current) {
+      hasMountedScrollRef.current = true;
+      scrollToBottom('auto');
+      return;
+    }
+
     if (isNearBottomRef.current) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const hasActiveStream = messages.some((m) => m.isStreaming);
+      const behavior: ScrollBehavior = hasActiveStream ? 'auto' : 'smooth';
+      const raf = window.requestAnimationFrame(() => {
+        scrollToBottom(behavior);
+      });
+      return () => window.cancelAnimationFrame(raf);
     }
   }, [messages]);
 
@@ -227,11 +318,12 @@ export function ChatMessageList({
       {messages.map((msg) => {
         const isUser = msg.sender === 'user';
         const spendingChart = !isUser && !msg.transaction && !msg.transactions ? tryExtractSpendingBreakdown(msg.text) : null;
+        const entryAnimClass = getEntryAnimationClass(msg);
 
         return (
           <div
             key={msg.id}
-            className={`flex flex-col animate-in fade-in duration-150 ${
+            className={`flex flex-col ${entryAnimClass} ${
               isUser ? 'items-end' : 'items-start'
             }`}
           >
@@ -245,40 +337,45 @@ export function ChatMessageList({
                     fileName={msg.fileName}
                     fileType={msg.fileType}
                     messageText={msg.text}
+                    onLoad={() => {
+                      if (isNearBottomRef.current) {
+                        scrollToBottom('smooth');
+                      }
+                    }}
                   />
                 )}
-                <div className="rounded-2xl rounded-tr-xs bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium leading-relaxed shadow-xs">
+                <div className="rounded-2xl rounded-tr-xs bg-primary text-primary-foreground px-4.5 py-3 text-[15px] font-medium leading-relaxed shadow-card">
                   {msg.text}
                 </div>
-                <span className="text-[10px] text-muted-foreground mt-1 pr-1 font-medium select-none">
+                <span className="text-xs text-muted-foreground mt-1.5 pr-1 font-medium select-none">
                   {msg.timestamp}
                 </span>
               </div>
             ) : (
-              /* Assistant Message: Bubble-less text on the panel surface with small avatar */
+              /* Assistant Message: Bubble-less text on the panel surface with avatar */
               <div className="flex flex-col items-start w-full">
-                <div className="flex items-start gap-2.5 max-w-full w-full">
-                  <div className="size-7 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-                    <TenviIcon variant="monochrome" className="size-4 text-white" />
+                <div className="flex items-start gap-3 max-w-full w-full">
+                  <div className="size-8 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-card">
+                    <TenviIcon variant="monochrome" className="size-4.5 text-white" />
                   </div>
 
                   <div className="flex-1 min-w-0">
                     {msg.isStreaming && !msg.text ? (
                       /* Typing indicator (three softly pulsing dots) */
                       <div
-                        className="flex items-center gap-1.5 py-2 px-1 text-muted-foreground"
+                        className="flex items-center gap-2 py-2.5 px-1 text-muted-foreground"
                         aria-label="Tenvi AI is thinking"
                       >
-                        <span className="size-1.5 rounded-full bg-primary/70 animate-bounce [animation-delay:-0.3s]" />
-                        <span className="size-1.5 rounded-full bg-primary/70 animate-bounce [animation-delay:-0.15s]" />
-                        <span className="size-1.5 rounded-full bg-primary/70 animate-bounce" />
+                        <span className="size-2 rounded-full bg-primary/70 animate-bounce [animation-delay:-0.3s]" />
+                        <span className="size-2 rounded-full bg-primary/70 animate-bounce [animation-delay:-0.15s]" />
+                        <span className="size-2 rounded-full bg-primary/70 animate-bounce" />
                       </div>
                     ) : (
-                      <div className="text-sm leading-relaxed text-foreground">
+                      <div className="text-[15px] leading-relaxed text-foreground">
                         <MarkdownMessage content={msg.text} isUser={false} />
                         {msg.isStreaming && (
                           <span
-                            className="inline-block w-1.5 h-3.5 ml-1 bg-emerald-500 animate-pulse rounded-full align-middle"
+                            className="inline-block w-2 h-4 ml-1 bg-emerald-500 animate-pulse rounded-full align-middle"
                             aria-hidden="true"
                           />
                         )}
@@ -353,21 +450,23 @@ export function ChatMessageList({
 
                     {/* Follow-up Interactive Chips */}
                     {msg.quickReplies && msg.quickReplies.length > 0 && !msg.transaction && (
-                      <div className="flex flex-wrap gap-1.5 mt-3 pt-1">
-                        {msg.quickReplies.slice(0, 3).map((reply, idx) => (
+                      <div className="flex flex-wrap gap-2 mt-3.5 pt-1">
+                        {msg.quickReplies.slice(0, 4).map((reply, idx) => (
                           <button
                             key={idx}
                             type="button"
                             onClick={() => onSelectQuickReply(reply)}
-                            className="text-xs font-semibold bg-muted/60 hover:bg-muted active:scale-95 text-foreground px-3 py-1.5 rounded-full transition-all cursor-pointer text-left focus-visible:ring-2 focus-visible:ring-primary/40 outline-none"
+                            style={{ '--stagger': idx } as React.CSSProperties}
+                            className="motion-pop-in motion-surface group min-h-9 inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-semibold bg-card hover:bg-muted/80 shadow-card hover:shadow-lift text-foreground px-3.5 py-2 rounded-full transition-[box-shadow,background-color,transform] duration-(--motion-fast) ease-(--ease-in-out) cursor-pointer text-left focus-visible:ring-2 focus-visible:ring-ring outline-none"
                           >
-                            {reply}
+                            <span>{reply}</span>
+                            <ArrowRight className="w-3.5 h-3.5 text-primary transition-transform duration-(--motion-fast) group-hover:translate-x-0.5 shrink-0" />
                           </button>
                         ))}
                       </div>
                     )}
 
-                    <span className="text-[10px] text-muted-foreground mt-1.5 block font-medium select-none">
+                    <span className="text-xs text-muted-foreground mt-2 block font-medium select-none">
                       {msg.timestamp}
                     </span>
                   </div>

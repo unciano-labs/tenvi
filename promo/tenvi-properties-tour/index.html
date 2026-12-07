@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="en">
+<!-- Built with Bang Motion: Concept #19 Product Tour Alternating with Claims (16:9, 45.0s, deterministic GSAP timeline) -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tenvi Properties &amp; Assets — 45s Product Tour</title>
+<!--
+  ===== STYLE BRIEF (Locked before build) =====
+  Product + Mood      : Tenvi Properties & Assets — Grounded, Architectural, Yield-Driven
+  Concept (Chosen #19): Tur produk berselang klaim (10 beats, 45.0s, 16:9)
+  Fingerprint         : tur produk berselang klaim · 10 babak · header portfolio aset + kurva ekuitas / daftar multi-aset / klaim medan hijau pinus #0E2923 / kalendaryo 31 hari & event coding / belahan 55-45 cicilan & penyusutan / diagram simpul aset terhubung / brankas dokumen alert 60-30-15d / lockup samping ringkasan · header portfolio dari baseline · lockup samping ringkasan aset
+  Palette             : #F6F5F0 (architectural limestone), #0E2923 -> #143D33 (pine slate claims), #1E293B (TenviIcon ink), #D97706 (amber underline & alerts), #059669 (yield green), #DC2626 (expense coral)
+  Typography          : Space Grotesk (display claims 600–700) / Inter (authentic Tenvi UI 500–800, tabular-nums)
+  Background Motion   : Slow-rotating subtle geometric architectural arcs (34s/rev) + warm diagonal light sweep + deterministic 12fps fine grain
+  =============================================
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<style>
+:root{
+  --stone-100:#F6F5F0;
+  --stone-200:#EFECE3;
+  --stone-300:#E6E1D4;
+  --pine-950:#071A16;
+  --pine-900:#0E2923;
+  --pine-800:#143D33;
+  --ink-dark:#18211E;
+  --ink-muted:#57635E;
+  --ink-light:#F6F5F0;
+  --slate:#1E293B;
+  --amber:#D97706;
+  --amber-soft:#FEF3C7;
+  --emerald:#059669;
+  --emerald-lit:#34D399;
+  --emerald-soft:#ECFDF5;
+  --red:#DC2626;
+  --red-soft:#FEE2E2;
+  --shadow-card:0 14px 36px -8px rgba(24,33,30,.09),0 4px 12px -2px rgba(24,33,30,.04);
+  --shadow-lift:0 28px 64px -14px rgba(24,33,30,.15),0 10px 24px -6px rgba(24,33,30,.07);
+  --shadow-dark:0 28px 68px -12px rgba(0,0,0,.52);
+  --font-disp:"Space Grotesk",system-ui,sans-serif;
+  --font-ui:"Inter",-apple-system,BlinkMacSystemFont,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:#06120F;overflow:hidden;
+  font-family:var(--font-ui);color:var(--ink-dark);
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+#filters{position:fixed;width:0;height:0;opacity:0;pointer-events:none}
+.num{font-variant-numeric:tabular-nums}
+
+/* Locked 16:9 architectural stage scaled evenly */
+#stage{position:fixed;left:50%;top:50%;width:1920px;height:1080px;
+  transform:translate(-50%,-50%) scale(1);overflow:hidden;background:var(--stone-100)}
+#world{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
+
+/* ── Layered Surfaces (>= 2 layers, no flat solids, no floating dark blobs) ── */
+.bg-layer{position:absolute;inset:-80px;pointer-events:none}
+#bg-limestone{background:linear-gradient(156deg,#F8F7F3 0%,#F2EFE7 55%,#EAE5D9 100%)}
+#arch-arcs-light{position:absolute;left:50%;top:50%;width:2400px;height:2400px;
+  margin:-1200px 0 0 -1200px;pointer-events:none;opacity:.34}
+#bg-pine{background:
+  radial-gradient(74% 48% at 50% 106%,rgba(52,211,153,.19),rgba(5,150,105,.07) 45%,transparent 72%),
+  linear-gradient(172deg,var(--pine-950) 0%,var(--pine-900) 54%,var(--pine-800) 100%);
+  clip-path:inset(0% 0% 0% 100%);z-index:2}
+#arch-arcs-dark{position:absolute;left:50%;top:50%;width:2400px;height:2400px;
+  margin:-1200px 0 0 -1200px;pointer-events:none;opacity:.22}
+#bg-limestone-2{background:linear-gradient(156deg,#F8F7F3 0%,#F2EFE7 55%,#EAE5D9 100%);
+  clip-path:inset(100% 0% 0% 0%);z-index:3}
+#bg-split-left{background:linear-gradient(156deg,#F8F7F3 0%,#F2EFE7 55%,#EAE5D9 100%);
+  clip-path:inset(0% 100% 0% 0%);z-index:4}
+#bg-iris-light{background:linear-gradient(156deg,#F8F7F3 0%,#F2EFE7 55%,#EAE5D9 100%);
+  clip-path:circle(0% at 50% 50%);z-index:5}
+#bg-pine-final{background:
+  radial-gradient(72% 48% at 50% 105%,rgba(52,211,153,.2),rgba(5,150,105,.06) 46%,transparent 74%),
+  linear-gradient(172deg,var(--pine-950) 0%,var(--pine-900) 56%,var(--pine-800) 100%);
+  clip-path:inset(100% 0% 0% 0%);z-index:6}
+
+#dom{position:absolute;inset:0;z-index:10;perspective:1400px}
+
+/* All animated beats start hidden via CSS (no section/scene tags) */
+.beat{position:absolute;inset:0;opacity:0;visibility:hidden;pointer-events:none}
+.anim-el{opacity:0}
+.wd{display:inline-block;white-space:nowrap}
+.ch{display:inline-block;will-change:transform,opacity,filter;opacity:0}
+
+/* Display typography + Architectural Underline Highlight (under) */
+.claim{font-family:var(--font-disp);font-weight:700;letter-spacing:-.026em;line-height:1.06;
+  color:var(--ink-light);text-shadow:0 8px 30px rgba(0,0,0,.35);white-space:nowrap}
+.claim.lg{font-size:122px}
+.claim.md{font-size:102px}
+.claim.sm{font-size:76px}
+.hl{position:relative;display:inline-block}
+.hl i{position:absolute;left:0;right:0;bottom:-.06em;height:.13em;border-radius:.07em;
+  background:var(--amber);transform:scaleX(0);transform-origin:0 50%}
+.hl.em i{background:var(--emerald-lit)}
+.hl-t{position:relative;display:inline-block;opacity:0}
+
+/* ── Beat 1 & 2: Portfolio Header + Asset Cards ── */
+#b1-wrap{position:absolute;left:220px;top:145px;width:1480px;display:flex;flex-direction:column;gap:28px}
+.base-rule{height:3px;width:100%;background:rgba(24,33,30,.14);transform-origin:0 50%;transform:scaleX(0)}
+.port-head{background:#FFFFFF;border-radius:34px;padding:38px 42px;box-shadow:var(--shadow-lift);
+  display:flex;flex-direction:column;gap:28px}
+.ph-top{display:flex;align-items:center;justify-content:space-between}
+.ph-title{font-family:var(--font-disp);font-size:44px;font-weight:700;color:var(--ink-dark);letter-spacing:-.02em}
+.ph-pill{background:var(--emerald-soft);color:var(--emerald);padding:12px 24px;border-radius:999px;
+  font-size:22px;font-weight:700}
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.kpi-well{background:var(--stone-100);border-radius:22px;padding:24px 26px}
+.kpi-l{font-size:20px;font-weight:600;color:var(--ink-muted);margin-bottom:8px}
+.kpi-v{font-size:44px;font-weight:800;color:var(--ink-dark);letter-spacing:-.025em;min-width:6ch}
+.spark-wrap{background:var(--stone-100);border-radius:24px;padding:22px 28px;display:flex;align-items:center;justify-content:space-between;gap:28px}
+.spark-svg{width:960px;height:120px;overflow:visible}
+#equity-path{fill:none;stroke:var(--emerald);stroke-width:6;stroke-linecap:round;stroke-dasharray:1100;stroke-dashoffset:1100}
+
+#b2-grid{position:absolute;left:220px;top:520px;width:1480px;display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.asset-tile{background:#FFFFFF;border-radius:30px;padding:34px;box-shadow:var(--shadow-card);
+  display:flex;flex-direction:column;gap:20px;transition:box-shadow .3s}
+.asset-tile.selected{box-shadow:0 32px 72px -12px rgba(5,150,105,.28),0 0 0 3px var(--emerald)}
+.at-type{display:inline-flex;align-items:center;gap:10px;padding:8px 16px;border-radius:999px;
+  font-size:20px;font-weight:700;width:fit-content}
+.at-name{font-family:var(--font-disp);font-size:36px;font-weight:700;color:var(--ink-dark)}
+.at-sub{font-size:21px;font-weight:600;color:var(--ink-muted)}
+.at-foot{background:var(--stone-100);border-radius:18px;padding:18px 20px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.at-net{font-size:29px;font-weight:800;color:var(--emerald);white-space:nowrap}
+.at-roi{font-size:20px;font-weight:700;color:var(--ink-muted);white-space:nowrap}
+
+/* Cursor */
+#cursor{position:absolute;left:0;top:0;width:52px;height:52px;z-index:40;opacity:0;
+  filter:drop-shadow(0 8px 16px rgba(0,0,0,.25));pointer-events:none}
+
+/* ── Beat 4: 31-Day Operating Calendar ── */
+#b4-cal{position:absolute;left:230px;top:125px;width:1460px;background:#FFFFFF;border-radius:36px;
+  padding:42px;box-shadow:var(--shadow-lift);display:flex;flex-direction:column;gap:28px}
+.cal-hdr{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.cal-title{font-family:var(--font-disp);font-size:38px;font-weight:700;color:var(--ink-dark);white-space:nowrap}
+.cal-badges{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.cal-chip{padding:11px 22px;border-radius:999px;font-size:20px;font-weight:700;white-space:nowrap}
+.cal-7grid{display:grid;grid-template-columns:repeat(7,1fr);gap:14px}
+.dow{font-size:19px;font-weight:700;color:var(--ink-muted);text-align:center;padding-bottom:6px;text-transform:uppercase}
+.day-box{background:var(--stone-100);border-radius:20px;padding:16px;min-height:146px;
+  display:flex;flex-direction:column;justify-content:space-between}
+.day-num{font-size:21px;font-weight:700;color:var(--ink-dark)}
+.ev-pill{padding:7px 10px;border-radius:10px;font-size:18px;font-weight:700;white-space:nowrap}
+.ev-in{background:var(--emerald-soft);color:var(--emerald)}
+.ev-out{background:var(--red-soft);color:var(--red)}
+.ev-pms{background:var(--amber-soft);color:var(--amber)}
+.ev-cod{background:#E2E8F0;color:var(--slate)}
+.span-pms{grid-column:span 2;background:var(--amber-soft);color:var(--amber);border-radius:16px;
+  padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:20px;font-weight:700}
+
+/* ── Beat 5: 55/45 Split Loans & Depreciation ── */
+#b5-left{position:absolute;left:95px;top:175px;width:870px;display:flex;flex-direction:column;gap:24px}
+.split-card{background:#FFFFFF;border-radius:30px;padding:34px;box-shadow:var(--shadow-lift);
+  display:flex;flex-direction:column;gap:20px}
+.sc-hdr{display:flex;justify-content:space-between;align-items:center}
+.sc-t{font-size:30px;font-weight:700;color:var(--ink-dark)}
+.bar-track{height:24px;border-radius:999px;background:var(--stone-200);overflow:hidden;display:flex}
+.bar-prin{background:var(--emerald);height:100%}
+.bar-int{background:var(--amber);height:100%}
+.sc-row{display:flex;justify-content:space-between;font-size:24px;font-weight:700}
+#b5-right{position:absolute;left:1120px;top:410px;width:710px}
+
+/* ── Beat 6: Connected Asset Hub Tree ── */
+#b6-parent{position:absolute;left:670px;top:155px;width:580px;background:var(--slate);color:#FFFFFF;
+  border-radius:28px;padding:28px 34px;box-shadow:var(--shadow-lift);text-align:center}
+#b6-svg{position:absolute;left:220px;top:295px;width:1480px;height:210px;pointer-events:none}
+.tree-line{fill:none;stroke:var(--emerald);stroke-width:4;stroke-dasharray:600;stroke-dashoffset:600}
+#b6-kids{position:absolute;left:180px;top:505px;width:1560px;display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.kid-card{background:#FFFFFF;border-radius:28px;padding:30px;box-shadow:var(--shadow-card);
+  display:flex;flex-direction:column;gap:14px}
+.kid-icon{width:54px;height:54px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:24px}
+.kid-t{font-family:var(--font-disp);font-size:29px;font-weight:700;color:var(--ink-dark)}
+.kid-d{font-size:21px;font-weight:500;color:var(--ink-muted);line-height:1.35}
+
+/* ── Beat 7: Driver Remit Sync + Claim ── */
+#b7-left{position:absolute;left:160px;top:410px;width:740px}
+#b7-card{position:absolute;left:1020px;top:295px;width:730px;background:#FFFFFF;border-radius:34px;
+  padding:40px;box-shadow:var(--shadow-dark);display:flex;flex-direction:column;gap:26px}
+
+/* ── Beat 8: Document Vault & Expiry Radar ✦ ── */
+#b8-wrap{position:absolute;left:220px;top:165px;width:1480px;display:flex;flex-direction:column;gap:30px}
+.vault-hdr{display:flex;align-items:center;justify-content:space-between}
+.vault-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+.doc-card{background:#FFFFFF;border-radius:32px;padding:36px;box-shadow:var(--shadow-lift);
+  display:flex;flex-direction:column;gap:22px}
+.doc-badge{padding:10px 20px;border-radius:999px;font-size:21px;font-weight:700;width:fit-content}
+.radar-banner{background:var(--slate);color:#FFFFFF;border-radius:26px;padding:28px 36px;box-shadow:var(--shadow-lift);
+  display:flex;align-items:center;justify-content:space-between;font-size:28px;font-weight:600}
+
+/* ── Beat 9 & 10: Claim Finale + Side-by-Side Portfolio Lockup ── */
+#b9-claim{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
+#b10-wrap{position:absolute;left:240px;top:375px;width:1440px;display:flex;align-items:center;justify-content:space-between;gap:56px}
+.b10-pill{background:rgba(255,255,255,.08);border-radius:32px;padding:38px 44px;width:660px;
+  box-shadow:var(--shadow-dark),inset 0 1px 0 rgba(255,255,255,.12);color:#F6F5F0}
+.b10-brand{display:flex;align-items:center;gap:34px}
+
+/* Directional warm sun sweep & fine grain HUD */
+#sun-sweep{position:absolute;left:-600px;top:-400px;width:900px;height:1900px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.32),transparent);
+  transform:rotate(22deg);opacity:0;pointer-events:none;z-index:35}
+#grain{position:absolute;inset:-60px;pointer-events:none;z-index:45;opacity:.08;mix-blend-mode:overlay}
+.vig{position:absolute;inset:0;pointer-events:none;z-index:30;opacity:.18;
+  background:radial-gradient(ellipse 84% 76% at 50% 50%,transparent 52%,rgba(7,26,22,.45) 95%,rgba(7,26,22,.72) 100%)}
+
+/* Hidden scrub bar (?debug=1 or H key) */
+#ui{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:none;align-items:center;gap:14px;
+  padding:12px 20px;border-radius:18px;background:rgba(14,41,35,.94);
+  box-shadow:0 16px 40px rgba(0,0,0,.4);font-size:14px;color:#E2E8F0;z-index:60}
+#ui.on{display:flex}
+#ui button{background:#1F4D42;color:#fff;border:none;padding:8px 16px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer}
+#scrub{width:360px;accent-color:var(--amber)}
+#clock{font-variant-numeric:tabular-nums;min-width:5.5ch;text-align:right;font-weight:600}
+</style>
+</head>
+<body>
+
+<svg id="filters"><defs></defs></svg>
+
+<div id="stage">
+  <div id="world">
+    <!-- Background Layer 1: Warm Limestone + Geometric Architectural Arcs -->
+    <div class="bg-layer" id="bg-limestone">
+      <svg id="arch-arcs-light" viewBox="0 0 1200 1200" fill="none">
+        <circle cx="600" cy="600" r="460" stroke="#18211E" stroke-width="1.5" stroke-opacity=".22"/>
+        <circle cx="600" cy="600" r="340" stroke="#059669" stroke-width="1.5" stroke-dasharray="14 14" stroke-opacity=".35"/>
+        <path d="M120 600H1080M600 120V1080" stroke="#18211E" stroke-width="1" stroke-opacity=".14"/>
+      </svg>
+    </div>
+
+    <!-- Background Layer 2: Deep Pine Slate Curtain -->
+    <div class="bg-layer" id="bg-pine">
+      <svg id="arch-arcs-dark" viewBox="0 0 1200 1200" fill="none">
+        <circle cx="600" cy="600" r="470" stroke="#34D399" stroke-width="1.5" stroke-opacity=".26"/>
+        <circle cx="600" cy="600" r="320" stroke="#D97706" stroke-width="1.5" stroke-dasharray="10 14" stroke-opacity=".32"/>
+      </svg>
+    </div>
+
+    <div class="bg-layer" id="bg-limestone-2"></div>
+    <div class="bg-layer" id="bg-split-left"></div>
+    <div class="bg-layer" id="bg-iris-light"></div>
+    <div class="bg-layer" id="bg-pine-final"></div>
+
+    <div id="dom">
+      <!-- Beat 1 & 2: Portfolio Header + 3 Assets -->
+      <div class="beat" id="beat-12">
+        <div id="b1-wrap">
+          <div class="base-rule" id="b1-rule"></div>
+          <div class="port-head anim-el" id="b1-head">
+            <div class="ph-top">
+              <span class="ph-title">Properties &amp; Assets</span>
+              <span class="ph-pill">4 Active Units · Live Valuation</span>
+            </div>
+            <div class="kpi-row">
+              <div class="kpi-well"><div class="kpi-l">Total Asset Value</div><div class="kpi-v num" id="kpi-val">₱0</div></div>
+              <div class="kpi-well"><div class="kpi-l">Net Owner Equity</div><div class="kpi-v num" style="color:var(--emerald)" id="kpi-eq">₱0</div></div>
+              <div class="kpi-well"><div class="kpi-l">Monthly Net Yield</div><div class="kpi-v num" id="kpi-yld">₱0</div></div>
+              <div class="kpi-well"><div class="kpi-l">Compliance Alerts</div><div class="kpi-v num" style="color:var(--amber)">2 Upcoming</div></div>
+            </div>
+            <div class="spark-wrap" id="b1-spark">
+              <div><div class="kpi-l">12-Month Portfolio Equity Curve</div><div style="font-size:28px;font-weight:700;color:var(--emerald)">+22.4% YoY Growth</div></div>
+              <svg class="spark-svg" viewBox="0 0 960 120">
+                <path id="equity-path" d="M 10 98 C 140 94, 240 82, 360 76 C 500 68, 630 42, 760 28 C 840 20, 910 14, 950 10"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div id="b2-grid">
+          <div class="asset-tile anim-el" id="at-1">
+            <span class="at-type" style="background:var(--emerald-soft);color:var(--emerald)">Vehicle · Transport Fleet</span>
+            <div class="at-name">Limo Green</div>
+            <div class="at-sub">Daily Boundary · Remit Link Active</div>
+            <div class="at-foot"><span class="at-net num">+₱20,000/mo</span><span class="at-roi num">18.4% ROI</span></div>
+          </div>
+          <div class="asset-tile anim-el" id="at-2">
+            <span class="at-type" style="background:#EFF6FF;color:#2563EB">Real Estate · Condo</span>
+            <div class="at-name">Horizon Unit 14B</div>
+            <div class="at-sub">Long-Term Lease · Monthly Due 1st</div>
+            <div class="at-foot"><span class="at-net num">+₱28,000/mo</span><span class="at-roi num">Occupied</span></div>
+          </div>
+          <div class="asset-tile anim-el" id="at-3">
+            <span class="at-type" style="background:var(--amber-soft);color:var(--amber)">Commercial · Retail</span>
+            <div class="at-name">Sta. Rosa Stall 04</div>
+            <div class="at-sub">Amortized Loan Linked</div>
+            <div class="at-foot"><span class="at-net num">+₱18,500/mo</span><span class="at-roi num">Yield Positive</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Beat 3: Claim 1 (Pine Slate) -->
+      <div class="beat" id="beat-3">
+        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center">
+          <h1 class="claim lg" id="c3-l1"><span class="txt">Track vehicles, rentals &amp; land</span></h1>
+          <h1 class="claim lg" id="c3-l2" style="margin-top:14px"><span class="hl"><i></i><span class="hl-t">together</span></span></h1>
+        </div>
+      </div>
+
+      <!-- Beat 4: 31-Day Operating Calendar Tour -->
+      <div class="beat" id="beat-4">
+        <div id="b4-cal" class="anim-el">
+          <div class="cal-hdr">
+            <span class="cal-title">Limo Green · December Ledger</span>
+            <div class="cal-badges">
+              <span class="cal-chip ev-in">Income +₱36,000</span>
+              <span class="cal-chip ev-out">Ops -₱8,400</span>
+              <span class="cal-chip" style="background:var(--slate);color:#fff">Multi-Day Select</span>
+            </div>
+          </div>
+          <div class="cal-7grid">
+            <div class="dow">Mon</div><div class="dow">Tue</div><div class="dow">Wed</div><div class="dow">Thu</div><div class="dow">Fri</div><div class="dow">Sat</div><div class="dow">Sun</div>
+            <div class="day-box anim-el" id="d-1"><span class="day-num">Dec 1</span><span class="ev-pill ev-in num">+₱2k Boundary</span></div>
+            <div class="day-box anim-el" id="d-2"><span class="day-num">Dec 2</span><span class="ev-pill ev-in num">+₱2k Boundary</span></div>
+            <div class="day-box anim-el" id="d-3"><span class="day-num">Dec 3</span><span class="ev-pill ev-out num">-₱1.2k Fuel</span></div>
+            <div class="day-box anim-el" id="d-4"><span class="day-num">Dec 4</span><span class="ev-pill ev-in num">+₱2k Boundary</span></div>
+            <div class="day-box anim-el" id="d-5"><span class="day-num">Dec 5</span><span class="ev-pill ev-in num">+₱2k Boundary</span></div>
+            <div class="day-box anim-el" id="d-6"><span class="day-num">Dec 6</span><span class="ev-pill ev-in num">+₱2k Boundary</span></div>
+            <div class="day-box anim-el" id="d-7"><span class="day-num">Dec 7</span><span class="ev-pill ev-cod">Sunday Rest</span></div>
+
+            <div class="span-pms anim-el" id="d-span"><span>Dec 8–9 · PMS &amp; Oil Change</span><span class="num" style="white-space:nowrap">-₱4,200</span></div>
+            <div class="day-box anim-el" id="d-10"><span class="day-num">Dec 10</span><span class="ev-pill ev-in num">+₱2k Boundary</span></div>
+            <div class="day-box anim-el" id="d-11"><span class="day-num">Dec 11</span><span class="ev-pill ev-cod">Number Coding</span></div>
+            <div class="day-box anim-el" id="d-12"><span class="day-num">Dec 12</span><span class="ev-pill ev-in num">+₱2k Boundary</span></div>
+            <div class="day-box anim-el" id="d-13"><span class="day-num">Dec 13</span><span class="ev-pill ev-in num">+₱2k Boundary</span></div>
+            <div class="day-box anim-el" id="d-14"><span class="day-num">Dec 14</span><span class="ev-pill ev-in num">+₱2k Boundary</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Beat 5: 55/45 Split Loans & Depreciation -->
+      <div class="beat" id="beat-5">
+        <div id="b5-left">
+          <div class="split-card anim-el" id="b5-c1">
+            <div class="sc-hdr"><span class="sc-t">Linked Auto Amortization (BPI)</span><span class="cal-chip ev-in">Auto-Synced</span></div>
+            <div class="bar-track"><div class="bar-prin" style="width:76%"></div><div class="bar-int" style="width:24%"></div></div>
+            <div class="sc-row"><span>Principal <strong class="num" style="color:var(--emerald)">₱14,100</strong></span><span>Interest <strong class="num" style="color:var(--amber)">₱4,300</strong></span></div>
+          </div>
+          <div class="split-card anim-el" id="b5-c2">
+            <div class="sc-hdr"><span class="sc-t">Straight-Line Depreciation</span><span class="cal-chip ev-out">-₱9,500/mo Wear</span></div>
+            <div class="sc-row" style="padding-top:8px"><span>True Monthly Asset Profit</span><span class="num" style="font-size:38px;font-weight:800;color:var(--emerald)" id="b5-net">₱0/mo</span></div>
+          </div>
+        </div>
+        <div id="b5-right">
+          <h2 class="claim sm" id="c5-l1"><span class="txt">True profit after</span></h2>
+          <h2 class="claim sm" id="c5-l2" style="margin-top:10px"><span class="hl"><i></i><span class="hl-t">loans &amp; wear</span></span></h2>
+        </div>
+      </div>
+
+      <!-- Beat 6: Connected Asset Tree Diagram -->
+      <div class="beat" id="beat-6">
+        <div id="b6-parent" class="anim-el">
+          <div style="font-size:19px;opacity:.75;font-weight:600;text-transform:uppercase">Unified Asset Hub</div>
+          <div style="font-family:var(--font-disp);font-size:40px;font-weight:700;margin-top:4px">Limo Green · ₱890k Value</div>
+        </div>
+        <svg id="b6-svg" viewBox="0 0 1480 210">
+          <path class="tree-line" id="tl-1" d="M 740 0 L 740 85 L 175 85 L 175 210"/>
+          <path class="tree-line" id="tl-2" d="M 740 0 L 740 85 L 550 85 L 550 210"/>
+          <path class="tree-line" id="tl-3" d="M 740 0 L 740 85 L 930 85 L 930 210"/>
+          <path class="tree-line" id="tl-4" d="M 740 0 L 740 85 L 1305 85 L 1305 210"/>
+        </svg>
+        <div id="b6-kids">
+          <div class="kid-card anim-el" id="k-1"><div class="kid-icon" style="background:var(--emerald-soft);color:var(--emerald)">01</div><div class="kid-t">Ledger Calendar</div><div class="kid-d">31-day cash flow, PMS &amp; coding spans</div></div>
+          <div class="kid-card anim-el" id="k-2"><div class="kid-icon" style="background:#EFF6FF;color:#2563EB">02</div><div class="kid-t">Driver /remit Link</div><div class="kid-d">SHA-256 token &amp; screenshot OCR</div></div>
+          <div class="kid-card anim-el" id="k-3"><div class="kid-icon" style="background:var(--amber-soft);color:var(--amber)">03</div><div class="kid-t">Linked Financing</div><div class="kid-d">Paid amortizations deducted monthly</div></div>
+          <div class="kid-card anim-el" id="k-4"><div class="kid-icon" style="background:#F1F5F9;color:var(--slate)">04</div><div class="kid-t">Document Vault</div><div class="kid-d">Private storage &amp; renewal countdowns</div></div>
+        </div>
+      </div>
+
+      <!-- Beat 7: Driver Remit Sync + Claim 2 -->
+      <div class="beat" id="beat-7">
+        <div id="b7-left">
+          <h2 class="claim sm" id="c7-l1"><span class="txt">Driver receipts verify</span></h2>
+          <h2 class="claim sm" id="c7-l2" style="margin-top:10px"><span class="hl em"><i></i><span class="hl-t">without login</span></span></h2>
+        </div>
+        <div id="b7-card" class="anim-el">
+          <div class="sc-hdr"><span class="sc-t">Remittance Verification</span><span class="cal-chip" id="b7-status" style="background:var(--amber-soft);color:var(--amber)">Pending Review</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">
+            <div style="background:var(--stone-100);border-radius:20px;padding:24px"><div class="kpi-l">GCash Proof</div><div style="font-size:28px;font-weight:700">Ref #894210</div></div>
+            <div style="background:var(--emerald-soft);border-radius:20px;padding:24px"><div class="kpi-l" style="color:var(--emerald)">Extracted Credit</div><div class="num" style="font-size:36px;font-weight:800;color:var(--emerald)">+₱2,000.00</div></div>
+          </div>
+          <div style="font-size:22px;font-weight:600;color:var(--ink-muted)">Checked against SHA-256 file hash &amp; 48h duplicate guard</div>
+        </div>
+      </div>
+
+      <!-- Beat 8: Special Moment ✦ Document Vault & Expiry Radar -->
+      <div class="beat" id="beat-8">
+        <div id="b8-wrap">
+          <div class="vault-hdr anim-el" id="b8-hdr">
+            <span class="ph-title">Encrypted Document Vault</span>
+            <span class="cal-chip" style="background:var(--amber-soft);color:var(--amber)">60 / 30 / 15-Day Expiry Radar</span>
+          </div>
+          <div class="vault-grid">
+            <div class="doc-card anim-el" id="dv-1">
+              <span class="doc-badge" style="background:var(--amber-soft);color:var(--amber)">Expires in 14 Days</span>
+              <div class="at-name">LTO OR / CR Registration</div>
+              <div class="at-sub">Limo Green · Private Bucket</div>
+            </div>
+            <div class="doc-card anim-el" id="dv-2">
+              <span class="doc-badge" style="background:var(--emerald-soft);color:var(--emerald)">Valid · 218 Days Left</span>
+              <div class="at-name">Comprehensive Insurance</div>
+              <div class="at-sub">Policy #COMP-99421</div>
+            </div>
+            <div class="doc-card anim-el" id="dv-3">
+              <span class="doc-badge" style="background:#EFF6FF;color:#2563EB">Permanent · Verified</span>
+              <div class="at-name">TCT Land Title &amp; Deed</div>
+              <div class="at-sub">Horizon Unit 14B &amp; Stall 04</div>
+            </div>
+          </div>
+          <div class="radar-banner anim-el" id="b8-radar">
+            <span>Automated Renewal Alert Dispatched (Email &amp; In-App)</span>
+            <span style="color:var(--amber);font-weight:800">15-Day Warning Triggered</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Beat 9: Final Claim -->
+      <div class="beat" id="beat-9">
+        <div id="b9-claim">
+          <h1 class="claim md" id="c9-l1"><span class="txt">Know what every asset</span></h1>
+          <h1 class="claim md" id="c9-l2" style="margin-top:14px"><span class="hl"><i></i><span class="hl-t">actually earns</span></span></h1>
+        </div>
+      </div>
+
+      <!-- Beat 10: Side-by-Side Portfolio Summary + Tenvi Lockup -->
+      <div class="beat" id="beat-10">
+        <div id="b10-wrap">
+          <div class="b10-pill anim-el" id="b10-left">
+            <div style="font-size:21px;color:var(--emerald-lit);font-weight:700;text-transform:uppercase">Unified Property Portfolio</div>
+            <div class="num" style="font-family:var(--font-disp);font-size:64px;font-weight:700;margin:10px 0">₱4,200,000</div>
+            <div style="font-size:24px;opacity:.8">4 Assets · Ledgers, Loans &amp; Vault Synced</div>
+          </div>
+          <div class="b10-brand anim-el" id="b10-right">
+            <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:170px;height:170px;border-radius:42px;box-shadow:var(--shadow-dark)">
+              <rect width="100" height="100" rx="24" fill="#1E293B"/>
+              <circle cx="50" cy="50" r="35" stroke="#FFFFFF" stroke-width="7"/>
+              <path d="M32 37.5H60M50 37.5V70" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="65.5" cy="37.5" r="4.5" fill="#10B981"/>
+            </svg>
+            <div>
+              <div style="font-family:var(--font-disp);font-size:78px;font-weight:700;color:#FFFFFF;line-height:1">Tenvi</div>
+              <div style="font-size:28px;color:#94A3B8;font-weight:500;margin-top:10px">Properties &amp; Assets</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Pointer Cursor -->
+      <svg id="cursor" viewBox="0 0 48 48" fill="none">
+        <path d="M11 6 L11 36 L19 28.5 L26 42 L31.5 39.2 L24.5 25.8 L35 25.8 Z" fill="#1E293B" stroke="#FFFFFF" stroke-width="2.6" stroke-linejoin="round"/>
+      </svg>
+    </div>
+  </div>
+
+  <div id="sun-sweep"></div>
+  <div class="vig" id="vig"></div>
+  <div id="grain"></div>
+</div>
+
+<!-- Hidden developer scrub (?debug=1 or H key) -->
+<div id="ui">
+  <button id="btn-play">Pause</button>
+  <button id="btn-restart">Restart</button>
+  <input id="scrub" type="range" min="0" max="1000" value="0">
+  <span id="clock">0.00s</span>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const Q = new URLSearchParams(location.search);
+  const W = 1920, H = 1080, DURATION = 45.0;
+  const isClean = Q.has('clean');
+  let isMuted = Q.has('mute');
+
+  /* 1. Setup deterministic paper grain tile (no Math.random in render) */
+  {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(256, 256);
+    let seed = 55109;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.floor(rnd() * 255);
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    $('#grain').style.backgroundImage = `url(${c.toDataURL()})`;
+  }
+
+  /* 2. Directional Motion Blur & Split */
+  const defs = $('#filters defs');
+  let fc = 0;
+  function makeBlur() {
+    const id = 'mb' + (fc++), NS = 'http://www.w3.org/2000/svg';
+    const f = document.createElementNS(NS, 'filter'); f.id = id;
+    f.setAttribute('x', '-70%'); f.setAttribute('y', '-70%');
+    f.setAttribute('width', '240%'); f.setAttribute('height', '240%');
+    const g = document.createElementNS(NS, 'feGaussianBlur'); g.setAttribute('stdDeviation', '0 0');
+    f.appendChild(g); defs.appendChild(f);
+    return { url: `url(#${id})`, node: g };
+  }
+  function blurTween(tl, target, at, from, to, dur, { ease = 'power3.out', ax = 1, ay = 0.08 } = {}) {
+    const b = makeBlur(), o = { v: from };
+    tl.set(target, { filter: b.url }, at);
+    tl.to(o, { v: to, duration: dur, ease, onUpdate() { b.node.setAttribute('stdDeviation', `${(o.v * ax).toFixed(2)} ${(o.v * ay).toFixed(2)}`); } }, at);
+    tl.set(target, { filter: 'none' }, at + dur);
+  }
+  const VERT = { ax: 0.1, ay: 1 };
+  function splitChars(el) {
+    const words = (el.textContent || '').trim().split(' ');
+    el.textContent = ''; const out = [];
+    words.forEach((w, i) => {
+      const wr = document.createElement('span'); wr.className = 'wd';
+      for (const c of w) { const s = document.createElement('span'); s.className = 'ch'; s.textContent = c; wr.appendChild(s); out.push(s); }
+      el.appendChild(wr);
+      if (i < words.length - 1) { const sp = document.createElement('span'); sp.className = 'ch'; sp.innerHTML = '&nbsp;'; el.appendChild(sp); out.push(sp); }
+    });
+    return out;
+  }
+
+  /* 3. Synthesized Web Audio Architectural Clicks & Chimes */
+  let audioCtx = null;
+  const firedCues = new Set();
+  function ensureAudio() {
+    if (isClean || isMuted || audioCtx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try { audioCtx = new AC(); } catch (_) {}
+  }
+  function unlockAudio() {
+    ensureAudio();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  if (!isClean) {
+    ensureAudio();
+    addEventListener('pointerdown', unlockAudio, { passive: true });
+    addEventListener('keydown', unlockAudio, { passive: true });
+  }
+  function sfxTone(freqs, dur = 0.24, vol = 0.06, type = 'sine') {
+    if (isClean || isMuted || !audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    freqs.forEach((hz, i) => {
+      const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(hz, now + i * 0.05);
+      g.gain.setValueAtTime(0.001, now + i * 0.05);
+      g.gain.exponentialRampToValueAtTime(vol, now + i * 0.05 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + dur);
+      osc.connect(g).connect(audioCtx.destination);
+      osc.start(now + i * 0.05); osc.stop(now + i * 0.05 + dur + 0.02);
+    });
+  }
+  const SFX_CUES = [
+    { at: 6.45, fn: () => sfxTone([320, 480], 0.14, 0.05, 'triangle') },
+    { at: 12.1, fn: () => sfxTone([440], 0.18, 0.04) },
+    { at: 22.8, fn: () => sfxTone([392, 523.25], 0.22, 0.05) },
+    { at: 29.2, fn: () => sfxTone([523.25, 659.25], 0.26, 0.06) },
+    { at: 34.4, fn: () => sfxTone([659.25], 0.20, 0.05, 'triangle') },
+    { at: 41.2, fn: () => sfxTone([440, 554.37, 659.25], 0.42, 0.06) },
+  ];
+
+  /* 4. Camera Rig (#world) & Pure Render Loop render(t) */
+  const rig = $('#world'), arcsL = $('#arch-arcs-light'), arcsD = $('#arch-arcs-dark'), grainEl = $('#grain');
+  const CAM = { s: 1.0, fx: W / 2, fy: H / 2 };
+
+  function render(t) {
+    const breath = 1.008 + 0.008 * Math.sin(t * 0.65);
+    const s = Math.max(1.0, CAM.s * breath);
+    let tx = W / 2 - CAM.fx * s, ty = H / 2 - CAM.fy * s;
+    tx = Math.min(0, Math.max(W - W * s, tx));
+    ty = Math.min(0, Math.max(H - H * s, ty));
+    rig.style.transform = `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${s.toFixed(4)})`;
+
+    arcsL.style.transform = `rotate(${(t * 10.5).toFixed(2)}deg)`;
+    arcsD.style.transform = `rotate(${(-t * 9.0).toFixed(2)}deg)`;
+
+    const k = Math.floor(t * 12);
+    grainEl.style.transform = `translate(${((k * 37) % 60) - 30}px, ${((k * 61) % 60) - 30}px)`;
+
+    if (!tl.paused() && !isClean) {
+      if (t < 0.2) firedCues.clear();
+      for (let i = 0; i < SFX_CUES.length; i++) {
+        if (!firedCues.has(i) && t >= SFX_CUES[i].at && t < SFX_CUES[i].at + 0.14) {
+          firedCues.add(i);
+          SFX_CUES[i].fn();
+        }
+      }
+    }
+  }
+
+  /* 5. Timeline Helpers */
+  const tl = gsap.timeline({ paused: true });
+  const shot = (at, dur, s, fx, fy, ease = 'power2.inOut') => tl.to(CAM, { s, fx, fy, duration: dur, ease }, at);
+  const camTo = (at, s, fx, fy, dur = 0.72) => shot(at, dur, s, fx, fy, 'power2.inOut');
+  const camWide = (at, dur = 0.8) => shot(at, dur, 1.0, W / 2, H / 2, 'power2.inOut');
+  const inUp = (ch, el, at, { dur = 0.72, st = 0.02 } = {}) => {
+    tl.fromTo(ch, { opacity: 0, yPercent: 55, scaleY: 1.35 },
+      { opacity: 1, yPercent: 0, scaleY: 1, duration: dur, ease: 'power4.out', stagger: st, immediateRender: false }, at);
+    blurTween(tl, el, at, 24, 0, dur, VERT);
+  };
+  const inLeft = (ch, el, at, { dur = 0.68, st = 0.018 } = {}) => {
+    tl.fromTo(ch, { opacity: 0, xPercent: -42 },
+      { opacity: 1, xPercent: 0, duration: dur, ease: 'power4.out', stagger: st, immediateRender: false }, at);
+    blurTween(tl, el, at, 40, 0, dur, { ease: 'power4.out' });
+  };
+  const inRight = (ch, el, at, { dur = 0.68, st = 0.018 } = {}) => {
+    tl.fromTo(ch, { opacity: 0, xPercent: 42 },
+      { opacity: 1, xPercent: 0, duration: dur, ease: 'power4.out', stagger: { each: st, from: 'end' }, immediateRender: false }, at);
+    blurTween(tl, el, at, 40, 0, dur, { ease: 'power4.out' });
+  };
+  const markUnder = (hlSel, at) => {
+    const hl = $(hlSel);
+    tl.fromTo($('.hl-t', hl), { opacity: 0, yPercent: 45 },
+      { opacity: 1, yPercent: 0, duration: 0.6, ease: 'power4.out', immediateRender: false }, at);
+    tl.fromTo($('i', hl), { scaleX: 0 },
+      { scaleX: 1, duration: 0.45, ease: 'power3.out', immediateRender: false }, at + 0.14);
+  };
+  const countNum = (el, at, dur, from, to, fmt) => {
+    const o = { v: from };
+    tl.fromTo(o, { v: from }, { v: to, duration: dur, ease: 'power3.out', immediateRender: false, onUpdate() { el.textContent = fmt(Math.round(o.v)); } }, at);
+  };
+  const sweepSun = at => {
+    tl.fromTo('#sun-sweep', { x: -400, opacity: 0 }, { x: 2400, opacity: 0.65, duration: 0.85, ease: 'sine.inOut', immediateRender: false }, at);
+    tl.to('#sun-sweep', { opacity: 0, duration: 0.25 }, at + 0.6);
+  };
+
+  /* Split headline lines */
+  const c3L1 = $('#c3-l1'), c3L1c = splitChars($('.txt', c3L1));
+  const c5L1 = $('#c5-l1'), c5L1c = splitChars($('.txt', c5L1));
+  const c7L1 = $('#c7-l1'), c7L1c = splitChars($('.txt', c7L1));
+  const c9L1 = $('#c9-l1'), c9L1c = splitChars($('.txt', c9L1));
+
+  /* Reset mutable transforms & surface curtains at t = 0 */
+  tl.set(CAM, { s: 1.0, fx: W / 2, fy: H / 2 }, 0);
+  tl.set('#bg-pine', { clipPath: 'inset(0% 0% 0% 100%)' }, 0);
+  tl.set('#bg-limestone-2', { clipPath: 'inset(100% 0% 0% 0%)' }, 0);
+  tl.set('#bg-split-left', { clipPath: 'inset(0% 100% 0% 0%)' }, 0);
+  tl.set('#bg-iris-light', { clipPath: 'circle(0% at 50% 50%)' }, 0);
+  tl.set('#bg-pine-final', { clipPath: 'inset(100% 0% 0% 0%)' }, 0);
+  tl.set('#vig', { opacity: 0.16 }, 0);
+  tl.set(['#beat-12', '#beat-3', '#b1-wrap', '#b2-grid', '#b4-cal', '#b5-left', '#b5-right', '#b7-left', '#b7-card', '#b8-wrap'], { x: 0, y: 0 }, 0);
+
+  /* ═══════════════ BEAT 1 (0.0 – 4.2s): PORTFOLIO OPENER ═══════════════ */
+  tl.set('#beat-12', { autoAlpha: 1 }, 0);
+  tl.to('#b1-rule', { scaleX: 1, duration: 0.7, ease: 'power3.out' }, 0.1);
+  tl.fromTo('#b1-head', { opacity: 0, y: 42 }, { opacity: 1, y: 0, duration: 0.75, ease: 'power4.out', immediateRender: false }, 0.25);
+  countNum($('#kpi-val'), 0.45, 1.35, 0, 4200000, n => `₱${(n / 1e6).toFixed(2)}M`);
+  countNum($('#kpi-eq'),  0.55, 1.35, 0, 2950000, n => `₱${(n / 1e6).toFixed(2)}M`);
+  countNum($('#kpi-yld'), 0.65, 1.25, 0, 66500,   n => `+₱${n.toLocaleString('en-US')}`);
+  tl.to('#equity-path', { strokeDashoffset: 0, duration: 1.5, ease: 'power2.inOut' }, 0.75);
+
+  /* ═══════════════ BEAT 2 (4.2 – 8.8s): FLEET & PROPERTY ROSTER ═══════════════ */
+  // Shift Portfolio Header compactly upward while 3 asset cards rise
+  tl.to('#b1-spark', { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0, duration: 0.45, ease: 'power2.inOut' }, 4.0);
+  tl.to('#b1-wrap', { y: -45, duration: 0.55, ease: 'power3.inOut' }, 4.05);
+  tl.fromTo(['#at-1', '#at-2', '#at-3'], { opacity: 0, y: 55 },
+    { opacity: 1, y: 0, duration: 0.65, stagger: 0.14, ease: 'power4.out', immediateRender: false }, 4.35);
+
+  // Cursor guides directly onto Limo Green
+  tl.set('#cursor', { autoAlpha: 1, x: 940, y: 920 }, 5.5);
+  tl.to('#cursor', { x: 480, y: 740, duration: 0.75, ease: 'power3.inOut' }, 5.55);
+  camTo(5.65, 1.06, 940, 540, 0.75);
+  tl.to('#at-1', { scale: 0.96, duration: 0.12, yoyo: true, repeat: 1, ease: 'power2.inOut' }, 6.45);
+  tl.call(() => $('#at-1').classList.add('selected'), null, 6.52);
+
+  // Sweep Beat 2 left pulling Pine Slate curtain across screen!
+  camWide(8.25, 0.55);
+  tl.to('#cursor', { autoAlpha: 0, duration: 0.2 }, 8.2);
+  tl.to('#beat-12', { x: -1920, duration: 0.58, ease: 'power2.in' }, 8.35);
+  tl.fromTo('#bg-pine', { clipPath: 'inset(0% 0% 0% 100%)' },
+    { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.58, ease: 'power2.in', immediateRender: false }, 8.35);
+  tl.to('#vig', { opacity: 0.42, duration: 0.45 }, 8.4);
+  tl.set('#beat-12', { autoAlpha: 0 }, 8.95);
+
+  /* ═══════════════ BEAT 3 (8.8 – 11.8s): CLAIM 1 (PINE SLATE) ═══════════════ */
+  tl.set('#beat-3', { autoAlpha: 1 }, 8.75);
+  inUp(c3L1c, c3L1, 8.85, { dur: 0.68, st: 0.016 });
+  markUnder('#c3-l2 .hl', 9.25);
+
+  // Calendar rises from bottom, lifting Claim 1 cleanly away
+  tl.fromTo('#bg-limestone-2', { clipPath: 'inset(100% 0% 0% 0%)' },
+    { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.6, ease: 'power3.inOut', immediateRender: false }, 11.45);
+  tl.to('#beat-3', { y: -900, opacity: 0, duration: 0.55, ease: 'power2.in' }, 11.45);
+  tl.to('#vig', { opacity: 0.16, duration: 0.45 }, 11.5);
+  tl.set('#beat-3', { autoAlpha: 0 }, 12.05);
+
+  /* ═══════════════ BEAT 4 (11.8 – 17.2s): 31-DAY CALENDAR TOUR ═══════════════ */
+  sweepSun(11.65);
+  tl.set('#beat-4', { autoAlpha: 1 }, 11.75);
+  tl.fromTo('#b4-cal', { opacity: 0, y: 80 }, { opacity: 1, y: 0, duration: 0.65, ease: 'power4.out', immediateRender: false }, 11.78);
+  tl.fromTo(['#d-1','#d-2','#d-3','#d-4','#d-5','#d-6','#d-7','#d-span','#d-10','#d-11','#d-12','#d-13','#d-14'],
+    { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, stagger: 0.045, ease: 'power3.out', immediateRender: false }, 12.15);
+  camTo(13.6, 1.07, 960, 560, 0.95);
+  camWide(16.05, 0.75);
+
+  /* ═══════════════ BEAT 5 (17.2 – 22.5s): 55/45 SPLIT LOANS & WEAR ═══════════════ */
+  // Calendar slides cleanly out while Split 55/45 activates!
+  tl.to('#b4-cal', { x: -1950, duration: 0.55, ease: 'power2.in' }, 16.85);
+  tl.set('#beat-4', { autoAlpha: 0 }, 17.42);
+  // Reveal Pine Slate across the right 45% by clipping #bg-limestone-2!
+  tl.to('#bg-limestone-2', { clipPath: 'inset(0% 45% 0% 0%)', duration: 0.52, ease: 'power3.inOut' }, 16.9);
+
+  tl.set('#beat-5', { autoAlpha: 1 }, 17.15);
+  tl.fromTo(['#b5-c1', '#b5-c2'], { opacity: 0, x: -50 },
+    { opacity: 1, x: 0, duration: 0.65, stagger: 0.16, ease: 'power4.out', immediateRender: false }, 17.25);
+  countNum($('#b5-net'), 17.7, 1.05, 0, 19200, n => `₱${n.toLocaleString('en-US')}/mo`);
+  inRight(c5L1c, c5L1, 17.45, { dur: 0.65, st: 0.016 });
+  markUnder('#c5-l2 .hl', 17.85);
+
+  // Expand limestone back 100% to transition seamlessly to Hub Tree (Beat 6)
+  tl.to('#b5-right', { x: 750, opacity: 0, duration: 0.45, ease: 'power2.in' }, 22.05);
+  tl.to('#b5-left', { x: -1100, opacity: 0, duration: 0.45, ease: 'power2.in' }, 22.05);
+  tl.to('#bg-limestone-2', { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.52, ease: 'power3.inOut' }, 22.05);
+  tl.set('#beat-5', { autoAlpha: 0 }, 22.6);
+
+  /* ═══════════════ BEAT 6 (22.5 – 27.0s): CONNECTED ASSET HUB TREE ═══════════════ */
+  sweepSun(22.45);
+  tl.set('#beat-6', { autoAlpha: 1 }, 22.45);
+  tl.fromTo('#b6-parent', { opacity: 0, y: -35, scale: 0.92 },
+    { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: 'power4.out', immediateRender: false }, 22.5);
+  tl.to(['#tl-1', '#tl-2', '#tl-3', '#tl-4'], { strokeDashoffset: 0, duration: 0.65, stagger: 0.07, ease: 'power3.inOut' }, 22.9);
+  tl.fromTo(['#k-1', '#k-2', '#k-3', '#k-4'], { opacity: 0, y: 36 },
+    { opacity: 1, y: 0, duration: 0.55, stagger: 0.1, ease: 'back.out(1.4)', immediateRender: false }, 23.3);
+  camTo(24.3, 1.08, 960, 560, 0.9);
+  camWide(26.15, 0.6);
+
+  // Pull Pine curtain down cleanly for Beat 7
+  tl.to('#beat-6', { y: -1100, opacity: 0, duration: 0.52, ease: 'power2.in' }, 26.6);
+  tl.to('#bg-limestone-2', { clipPath: 'inset(0% 0% 100% 0%)', duration: 0.52, ease: 'power2.in' }, 26.6);
+  tl.to('#vig', { opacity: 0.4, duration: 0.45 }, 26.65);
+  tl.set('#beat-6', { autoAlpha: 0 }, 27.15);
+
+  /* ═══════════════ BEAT 7 (27.0 – 31.8s): REMIT SYNC + CLAIM 2 ═══════════════ */
+  tl.set('#beat-7', { autoAlpha: 1 }, 27.0);
+  inLeft(c7L1c, c7L1, 27.1, { dur: 0.65, st: 0.016 });
+  markUnder('#c7-l2 .hl', 27.5);
+  tl.fromTo('#b7-card', { opacity: 0, x: 70, rotateY: 12 },
+    { opacity: 1, x: 0, rotateY: 0, duration: 0.72, ease: 'power4.out', immediateRender: false }, 27.35);
+
+  tl.call(() => {
+    const s = $('#b7-status');
+    s.style.background = '#ECFDF5';
+    s.style.color = '#059669';
+    s.textContent = 'Verified & Synced ✓';
+  }, null, 29.2);
+  tl.fromTo('#b7-status', { scale: 0.9 }, { scale: 1.06, duration: 0.25, yoyo: true, repeat: 1, ease: 'back.out(2)' }, 29.2);
+
+  // Expand iris reveal from Verified card cleanly into Document Vault (Beat 8 ✦)
+  tl.fromTo('#bg-iris-light', { clipPath: 'circle(0% at 72% 48%)' },
+    { clipPath: 'circle(130% at 72% 48%)', duration: 0.72, ease: 'power3.inOut', immediateRender: false }, 31.35);
+  tl.to('#beat-7', { opacity: 0, scale: 0.96, duration: 0.45, ease: 'power2.in' }, 31.35);
+  tl.to('#vig', { opacity: 0.16, duration: 0.4 }, 31.4);
+  tl.set('#beat-7', { autoAlpha: 0 }, 31.88);
+
+  /* ═══════════════ BEAT 8 (31.8 – 37.2s): ✦ DOCUMENT VAULT & EXPIRY RADAR ═══════════════ */
+  tl.set('#beat-8', { autoAlpha: 1 }, 31.78);
+  tl.fromTo('#b8-hdr', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.55, ease: 'power3.out', immediateRender: false }, 31.85);
+  tl.fromTo(['#dv-1', '#dv-2', '#dv-3'], { opacity: 0, y: 45 },
+    { opacity: 1, y: 0, duration: 0.62, stagger: 0.14, ease: 'power4.out', immediateRender: false }, 32.08);
+  tl.fromTo('#b8-radar', { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: 0.58, ease: 'power3.out', immediateRender: false }, 33.4);
+  camTo(34.0, 1.06, 960, 520, 1.1);
+  camWide(36.3, 0.72);
+
+  // Slide Vault upward behind Pine Final curtain
+  tl.to('#b8-wrap', { y: -1150, opacity: 0, duration: 0.55, ease: 'power2.in' }, 36.85);
+  tl.fromTo('#bg-pine-final', { clipPath: 'inset(100% 0% 0% 0%)' },
+    { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.58, ease: 'power2.in', immediateRender: false }, 36.85);
+  tl.to('#vig', { opacity: 0.42, duration: 0.45 }, 36.9);
+  tl.set('#beat-8', { autoAlpha: 0 }, 37.45);
+
+  /* ═══════════════ BEAT 9 (37.2 – 40.5s): FINAL CLAIM ═══════════════ */
+  tl.set('#beat-9', { autoAlpha: 1 }, 37.3);
+  inUp(c9L1c, c9L1, 37.38, { dur: 0.68, st: 0.016 });
+  markUnder('#c9-l2 .hl', 37.82);
+  tl.to('#beat-9', { opacity: 0, y: -60, duration: 0.45, ease: 'power2.in' }, 40.05);
+  tl.set('#beat-9', { autoAlpha: 0 }, 40.55);
+
+  /* ═══════════════ BEAT 10 (40.5 – 45.0s): SIDE-BY-SIDE LOCKUP ═══════════════ */
+  tl.set('#beat-10', { autoAlpha: 1 }, 40.48);
+  tl.fromTo('#b10-left', { opacity: 0, x: -55 }, { opacity: 1, x: 0, duration: 0.75, ease: 'power4.out', immediateRender: false }, 40.55);
+  tl.fromTo('#b10-right', { opacity: 0, x: 55 }, { opacity: 1, x: 0, duration: 0.75, ease: 'power4.out', immediateRender: false }, 40.75);
+  shot(41.2, 3.8, 1.045, 960, 540, 'sine.inOut');
+  tl.to({}, { duration: 0.01 }, DURATION);
+
+  /* 6. Responsive Scale, Scrub & Loop */
+  const stage = $('#stage');
+  const fit = () => { stage.style.transform = `translate(-50%,-50%) scale(${Math.min(innerWidth / W, innerHeight / H)})`; };
+  addEventListener('resize', fit); fit();
+
+  const clock = $('#clock'), scrub = $('#scrub'), btnPlay = $('#btn-play');
+  let scrubbing = false;
+  (function loop() {
+    const t = tl.time();
+    render(t);
+    clock.textContent = t.toFixed(2) + 's';
+    if (!scrubbing) scrub.value = String((t / DURATION) * 1000);
+    requestAnimationFrame(loop);
+  })();
+
+  const togglePlay = () => {
+    if (tl.paused() || tl.progress() >= 1) { if (tl.progress() >= 1) tl.progress(0); tl.play(); btnPlay.textContent = 'Pause'; }
+    else { tl.pause(); btnPlay.textContent = 'Play'; }
+  };
+  btnPlay.onclick = togglePlay;
+  $('#btn-restart').onclick = () => { firedCues.clear(); resetDom(); tl.pause(0); tl.play(); btnPlay.textContent = 'Pause'; };
+  scrub.addEventListener('pointerdown', () => { scrubbing = true; tl.pause(); btnPlay.textContent = 'Play'; });
+  addEventListener('pointerup', () => scrubbing = false);
+  scrub.addEventListener('input', () => { tl.pause(); seek(scrub.value / 1000 * DURATION); });
+  addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    if (/^[rR]$/.test(e.key)) { firedCues.clear(); resetDom(); tl.pause(0); tl.play(); }
+    if (/^[hH]$/.test(e.key)) $('#ui').classList.toggle('on');
+    if (/^[mM]$/.test(e.key)) isMuted = !isMuted;
+  });
+  if (Q.has('debug')) $('#ui').classList.add('on');
+
+  function resetDom(t = 0) {
+    $('#at-1').classList.toggle('selected', t >= 6.52 && t < 8.95);
+    const s = $('#b7-status');
+    if (t >= 29.2 && t < 31.88) {
+      s.style.background = '#ECFDF5'; s.style.color = '#059669'; s.textContent = 'Verified & Synced ✓';
+    } else {
+      s.style.background = '#FEF3C7'; s.style.color = '#D97706'; s.textContent = 'Pending Review';
+    }
+    if (t < 4.0) {
+      $('#b1-spark').style.opacity = ''; $('#b1-spark').style.height = '';
+      $('#b1-spark').style.paddingTop = ''; $('#b1-spark').style.paddingBottom = '';
+    }
+  }
+
+  tl.eventCallback('onComplete', () => { firedCues.clear(); resetDom(0); tl.play(0); });
+
+  const seek = t => {
+    tl.pause();
+    resetDom(t);
+    tl.time(t, false);
+    if (gsap.ticker.tick) gsap.ticker.tick();
+    render(t);
+  };
+  window.OPENER = { W, H, DURATION, tl, seek, ready: false };
+
+  document.fonts.ready.then(() => {
+    window.OPENER.ready = true;
+    if (!isClean) tl.play(0);
+    else seek(0);
+  });
+})();
+</script>
+</body>
+</html>

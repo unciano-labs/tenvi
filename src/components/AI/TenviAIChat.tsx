@@ -21,6 +21,11 @@ import {
 import { ParsedFinancialIntent } from '@/lib/ai/financialParser';
 import { ParsedPhotoItem } from '@/types';
 import { optimizeImageForUpload } from '@/lib/ai/imageOptimizer';
+import {
+  playChatSendSound,
+  isChatSoundMuted,
+  setChatSoundMuted,
+} from '@/lib/ai/chatSound';
 import { getPropertyIcon } from '@/lib/constants';
 import { CardOption, RecentTransactionOption } from './RichCards';
 
@@ -115,6 +120,27 @@ export function TenviAIChat({
   const [undoingBatchMsgId, setUndoingBatchMsgId] = useState<string | null>(null);
   const [savingPhotoMsgId, setSavingPhotoMsgId] = useState<string | null>(null);
   const [savingSingleItemId, setSavingSingleItemId] = useState<string | null>(null);
+  const [isSendingPulse, setIsSendingPulse] = useState(false);
+  const [isSoundMuted, setIsSoundMuted] = useState(false);
+  const sendPulseTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    setIsSoundMuted(isChatSoundMuted());
+    return () => {
+      if (sendPulseTimerRef.current) {
+        clearTimeout(sendPulseTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    setIsSoundMuted((prev) => {
+      const next = !prev;
+      setChatSoundMuted(next);
+      toast.info(next ? 'Tenvi AI send sound muted' : 'Tenvi AI send sound enabled');
+      return next;
+    });
+  }, []);
 
   // Attached Image, PDF, or HEIC File
   const [attachedImage, setAttachedImage] = useState<AttachedFileItem | null>(null);
@@ -441,6 +467,20 @@ export function TenviAIChat({
     const text = (textToSend || inputText).trim();
     if ((!text && !attachedImage) || isProcessing) return;
 
+    // Play soft chime synchronously in the user-gesture turn & pulse composer smoothly
+    playChatSendSound({ muted: isSoundMuted });
+    setIsSendingPulse(true);
+    if (sendPulseTimerRef.current) {
+      clearTimeout(sendPulseTimerRef.current);
+    }
+    sendPulseTimerRef.current = setTimeout(() => {
+      setIsSendingPulse(false);
+      sendPulseTimerRef.current = null;
+    }, 620);
+
+    const nowMs = Date.now();
+    const nowTime = new Date(nowMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
     const imageToSend = attachedImage;
     setAttachedImage(null);
 
@@ -457,7 +497,7 @@ export function TenviAIChat({
       imageToSend?.file.name.toLowerCase().endsWith('.heif');
 
     const userMsg: AIChatMessage = {
-      id: `user-${Date.now()}`,
+      id: `user-${nowMs}`,
       sender: 'user',
       text:
         text ||
@@ -471,15 +511,17 @@ export function TenviAIChat({
       imageUrl: imageToSend?.previewUrl,
       fileName: imageToSend?.file.name,
       fileType: isPdf ? 'pdf' : imageToSend ? 'image' : undefined,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      timestamp: nowTime,
+      createdAtMs: nowMs,
     };
 
-    const assistantMsgId = `assistant-${Date.now()}`;
+    const assistantMsgId = `assistant-${nowMs}`;
     const initialAssistantMsg: AIChatMessage = {
       id: assistantMsgId,
       sender: 'assistant',
       text: '',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      timestamp: nowTime,
+      createdAtMs: nowMs,
       isStreaming: true,
     };
 
@@ -911,12 +953,12 @@ export function TenviAIChat({
           role="dialog"
           aria-label="Tenvi AI Financial Assistant"
           aria-modal="true"
-          className={`fixed z-50 flex flex-col overflow-hidden bg-background md:bg-card/95 md:backdrop-blur-xl border-border/60 shadow-2xl transition-[transform,opacity,width,height] duration-[var(--dur-slow)] ease-[var(--ease-spring)]
-            inset-x-0 bottom-0 h-[90dvh] max-h-[90dvh] rounded-t-3xl border-t pb-[max(0.75rem,env(safe-area-inset-bottom))]
-            md:inset-auto md:bottom-20 md:right-6 md:rounded-3xl md:border md:pb-0 md:origin-bottom-right ${
+          className={`fixed z-50 flex flex-col overflow-hidden bg-background md:bg-card/95 md:backdrop-blur-xl shadow-overlay transition-[transform,opacity,width,height] duration-[var(--dur-slow)] ease-[var(--ease-spring)]
+            inset-x-0 bottom-0 h-[90dvh] max-h-[90dvh] rounded-t-3xl pb-[max(0.75rem,env(safe-area-inset-bottom))]
+            md:inset-auto md:bottom-20 md:right-6 md:rounded-3xl md:pb-0 md:origin-bottom-right ${
             isExpanded
-              ? 'md:w-[620px] lg:w-[680px] md:h-[calc(100vh-4rem)] md:max-h-[820px]'
-              : 'md:w-[420px] md:h-[620px] md:max-h-[calc(100vh-6rem)]'
+              ? 'md:w-[680px] lg:w-[740px] md:h-[calc(100vh-4rem)] md:max-h-[840px]'
+              : 'md:w-[450px] md:h-[650px] md:max-h-[calc(100vh-6rem)]'
           } ${
             isOpen
               ? 'opacity-100 translate-y-0 md:scale-100 pointer-events-auto'
@@ -931,7 +973,9 @@ export function TenviAIChat({
           {/* Minimalist Glass Header */}
           <ChatHeader
             isExpanded={isExpanded}
+            isSoundMuted={isSoundMuted}
             onToggleExpand={handleToggleExpand}
+            onToggleSound={handleToggleSound}
             onNewChat={handleResetChat}
             onMinimize={handleCloseChat}
             onClose={handleCloseChat}
@@ -985,6 +1029,7 @@ export function TenviAIChat({
             inputText={inputText}
             isProcessing={isProcessing}
             isListening={isListening}
+            isSendingPulse={isSendingPulse}
             attachedImage={attachedImage}
             inputRef={inputRef}
             fileInputRef={fileInputRef}

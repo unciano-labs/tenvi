@@ -1,9 +1,36 @@
 import { WEBSITE_ID } from '@/lib/constants';
 import { UserFinancialContext } from '@/lib/ai/financialContext';
+import { matchPropertyFromText, parseDateExpression } from '@/lib/ai/financialParser';
 
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+function parseISOCalendarDate(iso: string): Date {
+  const parts = (iso || '').split('-').map(Number);
+  if (parts.length === 3 && !parts.some(isNaN)) {
+    return new Date(parts[0], parts[1] - 1, parts[2]);
+  }
+  return new Date();
+}
+
+const MONTH_SPECS: Array<{ index: number; fullName: string; aliases: string[] }> = [
+  { index: 0, fullName: 'January', aliases: ['january', 'jan'] },
+  { index: 1, fullName: 'February', aliases: ['february', 'feb'] },
+  { index: 2, fullName: 'March', aliases: ['march', 'mar'] },
+  { index: 3, fullName: 'April', aliases: ['april', 'apr'] },
+  { index: 4, fullName: 'May', aliases: ['may'] },
+  { index: 5, fullName: 'June', aliases: ['june', 'jun'] },
+  { index: 6, fullName: 'July', aliases: ['july', 'jul'] },
+  { index: 7, fullName: 'August', aliases: ['august', 'aug'] },
+  { index: 8, fullName: 'September', aliases: ['september', 'sept', 'sep'] },
+  { index: 9, fullName: 'October', aliases: ['october', 'oct'] },
+  { index: 10, fullName: 'November', aliases: ['november', 'nov'] },
+  { index: 11, fullName: 'December', aliases: ['december', 'dec'] },
+];
+
+const MONTH_TOKEN_PATTERN =
+  'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
 
 export interface RagQueryFilters {
   needsRetrieval: boolean;
@@ -23,7 +50,7 @@ export interface RagQueryFilters {
 
 export interface RetrievedTransaction {
   id: string;
-  kind: 'expense' | 'income';
+  kind: 'expense' | 'income' | 'transfer';
   amount: number;
   occurredOn: string;
   paymentMethod: string;
@@ -39,9 +66,14 @@ export interface RagAggregations {
   totalIncome: number;
   netCashflow: number;
   count: number;
+  expenseCount: number;
+  incomeCount: number;
+  transferCount: number;
+  totalAssetIncome: number;
   averageExpense: number;
   highestExpense: { note: string; amount: number; occurredOn: string; method?: string } | null;
-  categoryBreakdown: Array<{ name: string; amount: number; count: number; percentage: number }>;
+  highestIncome: { note: string; amount: number; occurredOn: string; method?: string } | null;
+  categoryBreakdown: Array<{ name: string; amount: number; count: number; percentage: number; kind?: 'expense' | 'income' }>;
   paymentMethodBreakdown: Array<{ method: string; amount: number; count: number }>;
 }
 
@@ -69,9 +101,30 @@ const KNOWN_MERCHANT_KEYWORDS = [
   'cebu pacific', 'philippine airlines', 'airasia', 'agoda', 'booking',
 ];
 
+function findExplicitMonthMatch(lower: string, original: string): { index: number; fullName: string } | null {
+  for (const spec of MONTH_SPECS) {
+    if (spec.index === 4) {
+      // Avoid matching common English/Tagalog word "may" unless explicitly used as a month context
+      const isMonthMay =
+        /\b(?:in|for|of|during|last|this|month\s+of)\s+may\b/i.test(lower) ||
+        /\bmay\s+20\d\d\b/i.test(lower) ||
+        /\bMay\b/.test(original.slice(1));
+      if (isMonthMay) return { index: spec.index, fullName: spec.fullName };
+      continue;
+    }
+
+    for (const alias of spec.aliases) {
+      if (new RegExp(`\\b${alias}\\b`, 'i').test(lower)) {
+        return { index: spec.index, fullName: spec.fullName };
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * Fast intent analyzer to detect if a message is asking about historical data,
- * spending metrics, transaction records, or comparisons.
+ * spending metrics, income analytics, transaction records, or comparisons.
  */
 export function analyzeRagIntent(
   message: string,
@@ -79,26 +132,48 @@ export function analyzeRagIntent(
   history?: any[]
 ): RagQueryFilters {
   const lower = message.toLowerCase().trim();
-  const today = new Date(ctx.todayISO || new Date().toISOString().split('T')[0]);
+  const todayISO = ctx.todayISO || formatDateToISO(new Date());
+  const today = parseISOCalendarDate(todayISO);
   const currentYear = today.getFullYear();
   const currentMonth = today.getMonth() + 1; // 1-12
 
   // 1. Check for pure transaction logging commands (these don't need historical retrieval)
+  const hasQuestionOrLookupWord =
+    lower.includes('how much') ||
+    lower.includes('how many') ||
+    lower.includes('magkano') ||
+    lower.includes('did i') ||
+    lower.includes('did my') ||
+    lower.includes('show') ||
+    lower.includes('list') ||
+    lower.includes('summary') ||
+    lower.includes('breakdown') ||
+    lower.includes('compare') ||
+    lower.includes('total') ||
+    lower.includes('analyze') ||
+    lower.includes('analyse') ||
+    lower.includes('analysis') ||
+    lower.includes('calculate') ||
+    lower.includes('report') ||
+    lower.includes('overview') ||
+    lower.includes('cashflow') ||
+    lower.includes('cash flow') ||
+    lower.includes('what') ||
+    lower.includes('when') ||
+    lower.includes('kailan') ||
+    lower.includes('?');
+
   const isLoggingCommand =
-    /^(bought|spent|paid|swiped|purchased|nag-grab|naggrab|kumain|bumili|nagbayad|hulog|sahod|kita)\b/i.test(lower) &&
-    /\d+/.test(lower) &&
-    !lower.includes('how much') &&
-    !lower.includes('magkano') &&
-    !lower.includes('did i') &&
-    !lower.includes('show') &&
-    !lower.includes('list') &&
-    !lower.includes('kailan');
+    !hasQuestionOrLookupWord &&
+    (/^(bought|spent|paid|swiped|purchased|received|earned|collected|logged|log|record|add|enter|save|lagay|nag-grab|naggrab|kumain|bumili|nagbayad|hulog|sahod|kita)\b/i.test(lower) ||
+      /\b(log|record)\b/i.test(lower)) &&
+    (/\d+/.test(lower) || /\b(boundary|kita|daily)\b/i.test(lower));
 
   if (isLoggingCommand) {
     return { needsRetrieval: false, timeframeLabel: 'None' };
   }
 
-  // 2. Indicators of historical question or transaction lookup
+  // 2. Indicators of analytics / historical question / transaction lookup
   const hasQuestionPattern =
     lower.includes('how much') ||
     lower.includes('how many') ||
@@ -106,6 +181,8 @@ export function analyzeRagIntent(
     lower.includes('ano ang') ||
     lower.includes('anong') ||
     lower.includes('what did i') ||
+    lower.includes('what is my') ||
+    lower.includes("what's my") ||
     lower.includes('when did i') ||
     lower.includes('kailan') ||
     lower.includes('did i pay') ||
@@ -117,6 +194,12 @@ export function analyzeRagIntent(
     lower.includes('list') ||
     lower.includes('breakdown') ||
     lower.includes('summary') ||
+    lower.includes('overview') ||
+    lower.includes('report') ||
+    lower.includes('analyze') ||
+    lower.includes('analyse') ||
+    lower.includes('analysis') ||
+    lower.includes('calculate') ||
     lower.includes('compare') ||
     lower.includes('kumpara') ||
     lower.includes('highest') ||
@@ -127,6 +210,14 @@ export function analyzeRagIntent(
     lower.includes('cheapest') ||
     lower.includes('transactions') ||
     lower.includes('expenses') ||
+    lower.includes('spending') ||
+    lower.includes('total spent') ||
+    lower.includes('total spending') ||
+    lower.includes('total income') ||
+    lower.includes('total earnings') ||
+    lower.includes('net cash') ||
+    lower.includes('cashflow') ||
+    lower.includes('cash flow') ||
     lower.includes('gastos') ||
     lower.includes('swipes') ||
     lower.includes('history') ||
@@ -134,26 +225,39 @@ export function analyzeRagIntent(
     lower.includes('ledger') ||
     lower.includes('average');
 
-  // Check for time triggers
-  const hasTimeTrigger =
+  const explicitMonthTokenMatch = findExplicitMonthMatch(lower, message);
+
+  // Check for time triggers (today, yesterday, this/last month, specific month/date, ranges, years)
+  const hasTimeTrigger = Boolean(
     lower.includes('last month') ||
-    lower.includes('nakaraang buwan') ||
-    lower.includes('this month') ||
-    lower.includes('ngayong buwan') ||
-    lower.includes('last week') ||
-    lower.includes('past 7 days') ||
-    lower.includes('yesterday') ||
-    lower.includes('kahapon') ||
-    lower.includes('past 30 days') ||
-    lower.includes('past 3 months') ||
-    lower.includes('last 3 months') ||
-    lower.includes('past 6 months') ||
-    lower.includes('last 6 months') ||
-    lower.includes('this year') ||
-    lower.includes('last year') ||
-    lower.includes('nakaraang taon') ||
-    /\b(202[0-9])\b/.test(lower) ||
-    /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/.test(lower);
+      lower.includes('nakaraang buwan') ||
+      lower.includes('previous month') ||
+      lower.includes('this month') ||
+      lower.includes('current month') ||
+      lower.includes('ngayong buwan') ||
+      lower.includes('monthly') ||
+      lower.includes('this week') ||
+      lower.includes('ngayong linggo') ||
+      lower.includes('last week') ||
+      lower.includes('past week') ||
+      lower.includes('nakaraang linggo') ||
+      lower.includes('past 7 days') ||
+      lower.includes('last 7 days') ||
+      /\btoday\b|\bngayon\b|\bkanina\b/i.test(lower) ||
+      /\byesterday\b|\bkahapon\b/i.test(lower) ||
+      lower.includes('past 30 days') ||
+      lower.includes('last 30 days') ||
+      lower.includes('past 3 months') ||
+      lower.includes('last 3 months') ||
+      lower.includes('past 6 months') ||
+      lower.includes('last 6 months') ||
+      lower.includes('this year') ||
+      lower.includes('last year') ||
+      lower.includes('nakaraang taon') ||
+      /\b20\d\d-[01]\d-[0-3]\d\b/.test(lower) ||
+      /\b(202[0-9])\b/.test(lower) ||
+      explicitMonthTokenMatch
+  );
 
   // Check for merchant search
   let matchedMerchant: string | undefined = undefined;
@@ -176,19 +280,18 @@ export function analyzeRagIntent(
       break;
     }
 
-    // Significant token match (e.g. "bdo", "bpi", "security bank", "unionbank", "metrobank", "eastwest", "rcbc")
     const sanitizeWord = (w: string) => w.replace(/[^\w]/g, '').toLowerCase().trim();
     const bankTokens = bName
       .split(/\s+/)
       .map(sanitizeWord)
-      .filter(w => w.length >= 3 && !['bank', 'the', 'and', 'card', 'unibank'].includes(w));
+      .filter((w) => w.length >= 3 && !['bank', 'the', 'and', 'card', 'unibank'].includes(w));
     const cardTokens = cName
       .split(/\s+/)
       .map(sanitizeWord)
-      .filter(w => w.length >= 3 && !['bank', 'card', 'gold', 'visa', 'mastercard', 'classic', 'platinum'].includes(w));
+      .filter((w) => w.length >= 3 && !['bank', 'card', 'gold', 'visa', 'mastercard', 'classic', 'platinum'].includes(w));
     const allTokens = [...bankTokens, ...cardTokens];
     if (
-      allTokens.some(t => {
+      allTokens.some((t) => {
         if (!t) return false;
         try {
           return new RegExp(`\\b${escapeRegex(t)}\\b`, 'i').test(lower);
@@ -204,17 +307,9 @@ export function analyzeRagIntent(
   }
 
   // Check for property search
-  let matchedPropertyId: string | undefined = undefined;
-  let matchedPropertyName: string | undefined = undefined;
-  for (const p of ctx.properties || []) {
-    const pName = p.name.toLowerCase();
-    const pIdent = (p.identifier || '').toLowerCase();
-    if (lower.includes(pName) || (pIdent && lower.includes(pIdent))) {
-      matchedPropertyId = p.id;
-      matchedPropertyName = p.name;
-      break;
-    }
-  }
+  const matchedProp = matchPropertyFromText(message, ctx.properties || []);
+  const matchedPropertyId = matchedProp?.id;
+  const matchedPropertyName = matchedProp?.name;
 
   // Check for category matching
   let matchedCategoryId: string | undefined = undefined;
@@ -228,7 +323,6 @@ export function analyzeRagIntent(
     }
   }
 
-  // Synonym matching for common categories if direct name didn't match
   if (!matchedCategoryId) {
     const categorySynonyms: Record<string, string[]> = {
       'Food & Dining': ['food', 'dining', 'restaurant', 'eat', 'dinner', 'lunch', 'breakfast', 'pagkain'],
@@ -254,54 +348,78 @@ export function analyzeRagIntent(
     }
   }
 
-  // Needs retrieval if:
-  // - It has a question pattern
-  // - Or has a time trigger (e.g. "last month", "August")
-  // - Or asks about a specific merchant, card, property, or category
+  // Exclude card optimization / cutoff guidance questions that mention "today" without spending/income context
+  const isCardAdviceOnly =
+    (lower.includes('which card') || lower.includes('best card') || lower.includes('swipe today') || lower.includes('due date')) &&
+    !lower.includes('total') &&
+    !lower.includes('how much did i spend') &&
+    !lower.includes('spending');
+
   const needsRetrieval = Boolean(
-    hasQuestionPattern ||
-    hasTimeTrigger ||
-    matchedMerchant ||
-    (matchedCardId && (lower.includes('spend') || lower.includes('swipe') || lower.includes('transaction'))) ||
-    (matchedPropertyId && (lower.includes('income') || lower.includes('earned') || lower.includes('boundary') || lower.includes('boundary'))) ||
-    (matchedCategoryId && (lower.includes('how much') || lower.includes('total') || lower.includes('spend')))
+    !isCardAdviceOnly &&
+      (hasQuestionPattern ||
+        hasTimeTrigger ||
+        matchedMerchant ||
+        (matchedCardId && (lower.includes('spend') || lower.includes('swipe') || lower.includes('transaction'))) ||
+        (matchedPropertyId && (hasQuestionOrLookupWord || lower.includes('earned') || lower.includes('earn') || lower.includes('earning') || lower.includes('revenue'))) ||
+        (matchedCategoryId && (lower.includes('how much') || lower.includes('total') || lower.includes('spend'))))
   );
 
   if (!needsRetrieval) {
     return { needsRetrieval: false, timeframeLabel: 'None' };
   }
 
-  // Determine kind filter
+  // Determine kind filter:
+  // Keep 'all' when BOTH spending and income are queried ("total spending / income", "cashflow", "summary")
+  const hasExpenseCue = /\b(spent|spend|spending|expense|expenses|gastos|outflow|purchased|bought|swipe|swipes)\b/i.test(lower);
+  const hasIncomeCue = /\b(income|earned|earn|earnings|salary|sahod|sweldo|kita|revenue|inflow|deposits?)\b/i.test(lower);
   let kind: 'expense' | 'income' | 'all' = 'all';
-  if (
-    lower.includes('spent') ||
-    lower.includes('spend') ||
-    lower.includes('expense') ||
-    lower.includes('gastos') ||
-    lower.includes('purchased') ||
-    lower.includes('bought') ||
-    lower.includes('swipe')
-  ) {
+  if (hasExpenseCue && !hasIncomeCue) {
     kind = 'expense';
-  } else if (
-    lower.includes('income') ||
-    lower.includes('earned') ||
-    lower.includes('salary') ||
-    lower.includes('sahod') ||
-    lower.includes('kita') ||
-    lower.includes('revenue') ||
-    lower.includes('deposit')
-  ) {
+  } else if (hasIncomeCue && !hasExpenseCue) {
     kind = 'income';
   }
 
-  // Determine date ranges
+  // Determine date ranges (with explicit range, single dates, months, and relative periods)
   let startDate: string | undefined = undefined;
   let endDate: string | undefined = undefined;
-  let timeframeLabel = 'Recent Records';
+  let timeframeLabel = 'All-Time Records';
   let isComparison = false;
 
-  if (
+  const betweenMatch = lower.match(/\bbetween\s+(.+?)\s+and\s+(.+?)(?:$|[?.!]|\s+(?:in|on|for|under|expenses?|spending|income|summary)\b)/i);
+  const fromToMatch = lower.match(/\bfrom\s+(.+?)\s+(?:to|until|thru|through|-)\s+(.+?)(?:$|[?.!]|\s+(?:in|on|for|under|expenses?|spending|income|summary)\b)/i);
+  const dashRangeMatch = lower.match(
+    new RegExp(
+      `((?:${MONTH_TOKEN_PATTERN})\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*20\\d\\d)?|20\\d\\d-[01]\\d-[0-3]\\d)\\s*(?:-|to|until|thru|through)\\s*((?:${MONTH_TOKEN_PATTERN})\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*20\\d\\d)?|20\\d\\d-[01]\\d-[0-3]\\d)`,
+      'i'
+    )
+  );
+  const rangeCandidate = betweenMatch || fromToMatch || dashRangeMatch;
+
+  let resolvedExplicitRange = false;
+  if (rangeCandidate && !lower.includes('compare') && !lower.includes('vs')) {
+    const startParsed = parseDateExpression(rangeCandidate[1].trim(), today);
+    const endParsed = parseDateExpression(rangeCandidate[2].trim(), today);
+    if (startParsed.hasExplicitDate && endParsed.hasExplicitDate) {
+      if (startParsed.dateStr <= endParsed.dateStr) {
+        startDate = startParsed.dateStr;
+        endDate = endParsed.dateStr;
+      } else {
+        startDate = endParsed.dateStr;
+        endDate = startParsed.dateStr;
+      }
+      timeframeLabel = `${startDate} to ${endDate}`;
+      resolvedExplicitRange = true;
+    }
+  }
+
+  const monthDayRegex = new RegExp(`\\b(${MONTH_TOKEN_PATTERN})\\s+([0-3]?[0-9])(?:st|nd|rd|th)?(?:,?\\s*(20\\d\\d))?\\b`, 'i');
+  const isoDateMatch = lower.match(/\b(20\d\d-[01]\d-[0-3]\d)\b/);
+  const monthDayMatch = lower.match(monthDayRegex);
+
+  if (resolvedExplicitRange) {
+    // Already resolved above
+  } else if (
     lower.includes('compare') ||
     lower.includes('vs') ||
     lower.includes('kumpara') ||
@@ -309,53 +427,91 @@ export function analyzeRagIntent(
   ) {
     isComparison = true;
     timeframeLabel = 'Comparison (This Month vs Last Month)';
-    // Span 2 full months
     const prevMonthDate = new Date(currentYear, currentMonth - 2, 1);
     startDate = formatDateToISO(prevMonthDate);
-    endDate = ctx.todayISO;
+    endDate = todayISO;
   } else if (lower.includes('last month') || lower.includes('nakaraang buwan') || lower.includes('previous month')) {
-    // 1st of previous month to last day of previous month
     const prevMonthYear = currentMonth === 1 ? currentYear - 1 : currentYear;
     const prevMonthNum = currentMonth === 1 ? 12 : currentMonth - 1;
     const firstDay = new Date(prevMonthYear, prevMonthNum - 1, 1);
-    const lastDay = new Date(prevMonthYear, prevMonthNum, 0); // day 0 = last day of prevMonthNum
+    const lastDay = new Date(prevMonthYear, prevMonthNum, 0);
     startDate = formatDateToISO(firstDay);
     endDate = formatDateToISO(lastDay);
     timeframeLabel = `Last Month (${firstDay.toLocaleString('en-US', { month: 'long', year: 'numeric' })})`;
-  } else if (lower.includes('this month') || lower.includes('ngayong buwan')) {
+  } else if (
+    lower.includes('this month') ||
+    lower.includes('current month') ||
+    lower.includes('ngayong buwan') ||
+    (/\bmonthly\b/i.test(lower) && !explicitMonthTokenMatch)
+  ) {
     const firstDay = new Date(currentYear, currentMonth - 1, 1);
     startDate = formatDateToISO(firstDay);
-    endDate = ctx.todayISO;
+    endDate = todayISO;
     timeframeLabel = `This Month (${firstDay.toLocaleString('en-US', { month: 'long', year: 'numeric' })})`;
-  } else if (lower.includes('yesterday') || lower.includes('kahapon')) {
+  } else if (/\bthe day before yesterday\b|\bday before yesterday\b/i.test(lower)) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - 2);
+    startDate = formatDateToISO(d);
+    endDate = startDate;
+    timeframeLabel = `2 Days Ago (${startDate})`;
+  } else if (/\byesterday\b|\bkahapon\b/i.test(lower)) {
     const yDate = new Date(today);
     yDate.setDate(yDate.getDate() - 1);
     startDate = formatDateToISO(yDate);
-    endDate = formatDateToISO(yDate);
+    endDate = startDate;
     timeframeLabel = `Yesterday (${startDate})`;
-  } else if (lower.includes('last week') || lower.includes('past 7 days') || lower.includes('nakaraang linggo')) {
+  } else if (/\btoday\b|\bngayon\b|\bkanina\b/i.test(lower)) {
+    startDate = todayISO;
+    endDate = todayISO;
+    timeframeLabel = `Today (${todayISO})`;
+  } else if (isoDateMatch) {
+    startDate = isoDateMatch[1];
+    endDate = isoDateMatch[1];
+    timeframeLabel = isoDateMatch[1];
+  } else if (monthDayMatch) {
+    const singleParsed = parseDateExpression(monthDayMatch[0], today);
+    if (singleParsed.hasExplicitDate) {
+      startDate = singleParsed.dateStr;
+      endDate = singleParsed.dateStr;
+      const dObj = parseISOCalendarDate(singleParsed.dateStr);
+      timeframeLabel = dObj.toLocaleString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    }
+  } else if (lower.includes('this week') || lower.includes('ngayong linggo')) {
+    const startOfWeek = new Date(today);
+    const diffToMonday = (today.getDay() + 6) % 7;
+    startOfWeek.setDate(today.getDate() - diffToMonday);
+    startDate = formatDateToISO(startOfWeek);
+    endDate = todayISO;
+    timeframeLabel = `This Week (${startDate} to ${endDate})`;
+  } else if (
+    lower.includes('last week') ||
+    lower.includes('past week') ||
+    lower.includes('past 7 days') ||
+    lower.includes('last 7 days') ||
+    lower.includes('nakaraang linggo')
+  ) {
     const d = new Date(today);
     d.setDate(d.getDate() - 7);
     startDate = formatDateToISO(d);
-    endDate = ctx.todayISO;
+    endDate = todayISO;
     timeframeLabel = `Past 7 Days (${startDate} to ${endDate})`;
   } else if (lower.includes('past 30 days') || lower.includes('last 30 days')) {
     const d = new Date(today);
     d.setDate(d.getDate() - 30);
     startDate = formatDateToISO(d);
-    endDate = ctx.todayISO;
+    endDate = todayISO;
     timeframeLabel = `Past 30 Days (${startDate} to ${endDate})`;
   } else if (lower.includes('past 3 months') || lower.includes('last 3 months')) {
     const d = new Date(today);
     d.setMonth(d.getMonth() - 3);
     startDate = formatDateToISO(d);
-    endDate = ctx.todayISO;
+    endDate = todayISO;
     timeframeLabel = `Past 3 Months (${startDate} to ${endDate})`;
   } else if (lower.includes('past 6 months') || lower.includes('last 6 months')) {
     const d = new Date(today);
     d.setMonth(d.getMonth() - 6);
     startDate = formatDateToISO(d);
-    endDate = ctx.todayISO;
+    endDate = todayISO;
     timeframeLabel = `Past 6 Months (${startDate} to ${endDate})`;
   } else if (lower.includes('last year') || lower.includes('nakaraang taon')) {
     const targetY = currentYear - 1;
@@ -364,46 +520,37 @@ export function analyzeRagIntent(
     timeframeLabel = `Last Year (${targetY})`;
   } else if (lower.includes('this year') || lower.includes('ngayong taon')) {
     startDate = `${currentYear}-01-01`;
-    endDate = ctx.todayISO;
+    endDate = todayISO;
     timeframeLabel = `This Year (${currentYear})`;
-  } else {
-    // Check specific month names (e.g. "august", "in august", "july 2026")
-    const monthNames = [
-      'january', 'february', 'march', 'april', 'may', 'june',
-      'july', 'august', 'september', 'october', 'november', 'december'
-    ];
-    let matchedMonthIdx = -1;
-    for (let i = 0; i < monthNames.length; i++) {
-      const reg = new RegExp(`\\b${monthNames[i]}\\b`, 'i');
-      if (reg.test(lower)) {
-        matchedMonthIdx = i;
-        break;
-      }
+  } else if (explicitMonthTokenMatch) {
+    const yearMatch = lower.match(/\b(202[0-9])\b/);
+    let targetYear = currentYear;
+    if (yearMatch) {
+      targetYear = parseInt(yearMatch[1], 10);
+    } else if (explicitMonthTokenMatch.index + 1 > currentMonth) {
+      targetYear = currentYear - 1;
     }
 
-    if (matchedMonthIdx !== -1) {
-      // Check if a specific year was stated (e.g. "August 2025")
-      const yearMatch = lower.match(/\b(202[0-9])\b/);
-      let targetYear = currentYear;
-      if (yearMatch) {
-        targetYear = parseInt(yearMatch[1], 10);
-      } else if (matchedMonthIdx + 1 > currentMonth) {
-        // If they ask for October and we are in September, assume previous year unless specified
-        targetYear = currentYear - 1;
-      }
-
-      const firstDay = new Date(targetYear, matchedMonthIdx, 1);
-      const lastDay = new Date(targetYear, matchedMonthIdx + 1, 0);
-      startDate = formatDateToISO(firstDay);
-      endDate = formatDateToISO(lastDay);
-      timeframeLabel = `${firstDay.toLocaleString('en-US', { month: 'long', year: 'numeric' })}`;
+    const firstDay = new Date(targetYear, explicitMonthTokenMatch.index, 1);
+    const lastDay = new Date(targetYear, explicitMonthTokenMatch.index + 1, 0);
+    startDate = formatDateToISO(firstDay);
+    endDate =
+      targetYear === currentYear && explicitMonthTokenMatch.index + 1 === currentMonth
+        ? todayISO
+        : formatDateToISO(lastDay);
+    timeframeLabel = `${firstDay.toLocaleString('en-US', { month: 'long', year: 'numeric' })}`;
+  } else {
+    const dayOfWeekExpr = parseDateExpression(message, today);
+    if (dayOfWeekExpr.hasExplicitDate) {
+      startDate = dayOfWeekExpr.dateStr;
+      endDate = dayOfWeekExpr.dateStr;
+      timeframeLabel = `${dayOfWeekExpr.matchedText || startDate} (${startDate})`;
     } else {
-      // Check explicit year alone (e.g. "2025")
       const yearMatch = lower.match(/\b(202[0-9])\b/);
       if (yearMatch) {
         const targetYear = parseInt(yearMatch[1], 10);
         startDate = `${targetYear}-01-01`;
-        endDate = targetYear === currentYear ? ctx.todayISO : `${targetYear}-12-31`;
+        endDate = targetYear === currentYear ? todayISO : `${targetYear}-12-31`;
         timeframeLabel = `Year ${targetYear}`;
       }
     }
@@ -441,6 +588,117 @@ export function analyzeRagIntent(
     propertyName: matchedPropertyName,
     searchTerm: matchedMerchant,
     isComparison,
+  };
+}
+
+/**
+ * Pure aggregator for retrieved ledger transactions.
+ * Accurately separates expenses, income, and inter-vault transfers without truncating totals.
+ */
+export function aggregateRetrievedTransactions(
+  transactions: RetrievedTransaction[]
+): RagAggregations {
+  let totalExpenses = 0;
+  let totalIncome = 0;
+  let totalAssetIncome = 0;
+  let expenseCount = 0;
+  let incomeCount = 0;
+  let transferCount = 0;
+  const categoryTotals: Record<string, { amount: number; count: number; kind: 'expense' | 'income' }> = {};
+  const methodTotals: Record<string, { amount: number; count: number }> = {};
+  let highestExpense: { note: string; amount: number; occurredOn: string; method?: string } | null = null;
+  let highestIncome: { note: string; amount: number; occurredOn: string; method?: string } | null = null;
+
+  for (const t of transactions) {
+    if (t.kind === 'transfer') {
+      transferCount += 1;
+      continue;
+    }
+
+    if (t.kind === 'expense') {
+      totalExpenses += t.amount;
+      expenseCount += 1;
+      if (!highestExpense || t.amount > highestExpense.amount) {
+        highestExpense = {
+          note: t.note || 'Expense',
+          amount: t.amount,
+          occurredOn: t.occurredOn,
+          method: t.cardName || t.paymentMethod,
+        };
+      }
+    } else if (t.kind === 'income') {
+      totalIncome += t.amount;
+      incomeCount += 1;
+      if (t.propertyName) {
+        totalAssetIncome += t.amount;
+      }
+      if (!highestIncome || t.amount > highestIncome.amount) {
+        highestIncome = {
+          note: t.note || (t.propertyName ? `${t.propertyName} Income` : 'Income'),
+          amount: t.amount,
+          occurredOn: t.occurredOn,
+          method: t.cardName || t.paymentMethod,
+        };
+      }
+    }
+
+    const catKey = `${t.kind}:${t.categoryName || (t.kind === 'income' && t.propertyName ? 'Asset Revenue' : 'Uncategorized')}`;
+    if (!categoryTotals[catKey]) {
+      categoryTotals[catKey] = {
+        amount: 0,
+        count: 0,
+        kind: t.kind,
+      };
+    }
+    categoryTotals[catKey].amount += t.amount;
+    categoryTotals[catKey].count += 1;
+
+    const methodName = t.cardName || t.paymentMethod || 'cash';
+    if (!methodTotals[methodName]) methodTotals[methodName] = { amount: 0, count: 0 };
+    methodTotals[methodName].amount += t.amount;
+    methodTotals[methodName].count += 1;
+  }
+
+  const netCashflow = totalIncome - totalExpenses;
+  const count = expenseCount + incomeCount;
+  const averageExpense = expenseCount > 0 ? totalExpenses / expenseCount : 0;
+
+  const categoryBreakdown = Object.entries(categoryTotals)
+    .map(([compositeKey, data]) => {
+      const name = compositeKey.replace(/^(?:expense|income):/, '');
+      const baseTotal = data.kind === 'income' ? totalIncome : totalExpenses;
+      return {
+        name,
+        kind: data.kind,
+        amount: data.amount,
+        count: data.count,
+        percentage: baseTotal > 0 ? Math.round((data.amount / baseTotal) * 100) : 0,
+      };
+    })
+    .sort((a, b) => b.amount - a.amount);
+
+  const paymentMethodBreakdown = Object.entries(methodTotals)
+    .map(([method, data]) => ({
+      method,
+      amount: data.amount,
+      count: data.count,
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  return {
+    totalExpenses,
+    totalIncome,
+    netCashflow,
+    count,
+    expenseCount,
+    incomeCount,
+    transferCount,
+    totalAssetIncome,
+    averageExpense,
+    highestExpense,
+    highestIncome,
+    categoryBreakdown,
+    paymentMethodBreakdown,
   };
 }
 
@@ -489,7 +747,8 @@ export async function retrieveRagFinancialContext({
         property:bili_properties(id, name, identifier)
       `)
       .eq('website_id', WEBSITE_ID)
-      .eq('user_id', userId);
+      .eq('user_id', userId)
+      .is('deleted_at', null);
 
     if (filters.startDate) {
       query = query.gte('occurred_on', filters.startDate);
@@ -513,11 +772,12 @@ export async function retrieveRagFinancialContext({
       query = query.ilike('note', `%${filters.searchTerm}%`);
     }
 
-    // Limit to 60 transactions for comprehensive accuracy without bloating tokens
+    // Fetch up to 2000 matching rows so period sums & breakdowns are exact;
+    // prompt formatter limits itemized rows to top 25 to keep tokens lean.
     query = query
       .order('occurred_on', { ascending: false })
       .order('created_at', { ascending: false })
-      .limit(60);
+      .limit(2000);
 
     const { data: rows, error } = await query;
 
@@ -545,74 +805,7 @@ export async function retrieveRagFinancialContext({
       propertyName: r.property?.name,
     }));
 
-    // Aggregate statistics
-    let totalExpenses = 0;
-    let totalIncome = 0;
-    const categoryTotals: Record<string, { amount: number; count: number; kind: 'expense' | 'income' }> = {};
-    const methodTotals: Record<string, { amount: number; count: number }> = {};
-    let highestExpense: { note: string; amount: number; occurredOn: string; method?: string } | null = null;
-
-    for (const t of transactions) {
-      if (t.kind === 'expense') {
-        totalExpenses += t.amount;
-        if (!highestExpense || t.amount > highestExpense.amount) {
-          highestExpense = {
-            note: t.note || 'Expense',
-            amount: t.amount,
-            occurredOn: t.occurredOn,
-            method: t.cardName || t.paymentMethod,
-          };
-        }
-      } else {
-        totalIncome += t.amount;
-      }
-
-      const catName = t.categoryName || 'Uncategorized';
-      if (!categoryTotals[catName]) categoryTotals[catName] = { amount: 0, count: 0, kind: t.kind };
-      categoryTotals[catName].amount += t.amount;
-      categoryTotals[catName].count += 1;
-
-      const methodName = t.cardName || t.paymentMethod;
-      if (!methodTotals[methodName]) methodTotals[methodName] = { amount: 0, count: 0 };
-      methodTotals[methodName].amount += t.amount;
-      methodTotals[methodName].count += 1;
-    }
-
-    const netCashflow = totalIncome - totalExpenses;
-    const count = transactions.length;
-    const expenseCount = transactions.filter((t) => t.kind === 'expense').length;
-    const averageExpense = expenseCount > 0 ? totalExpenses / expenseCount : 0;
-
-    const categoryBreakdown = Object.entries(categoryTotals)
-      .map(([name, data]) => {
-        const baseTotal = data.kind === 'income' ? totalIncome : totalExpenses;
-        return {
-          name,
-          amount: data.amount,
-          count: data.count,
-          percentage: baseTotal > 0 ? Math.round((data.amount / baseTotal) * 100) : 0,
-        };
-      })
-      .sort((a, b) => b.amount - a.amount);
-
-    const paymentMethodBreakdown = Object.entries(methodTotals)
-      .map(([method, data]) => ({
-        method,
-        amount: data.amount,
-        count: data.count,
-      }))
-      .sort((a, b) => b.amount - a.amount);
-
-    const aggregations: RagAggregations = {
-      totalExpenses,
-      totalIncome,
-      netCashflow,
-      count,
-      averageExpense,
-      highestExpense,
-      categoryBreakdown,
-      paymentMethodBreakdown,
-    };
+    const aggregations = aggregateRetrievedTransactions(transactions);
 
     // Format prompt text for Gemini
     const ragContextText = formatRagPromptContext({
@@ -657,24 +850,30 @@ function formatRagPromptContext({
   parts.push('======================================================================');
   parts.push('RETRIEVED HISTORICAL FINANCIAL RECORDS (RAG - SUPABASE DIRECT QUERY):');
   parts.push(`Query Target: ${filters.timeframeLabel}`);
+  if (filters.startDate || filters.endDate) {
+    parts.push(`Date Range: ${filters.startDate || 'Beginning'} to ${filters.endDate || 'Present'}`);
+  }
   if (filters.categoryName) parts.push(`Category Filter: ${filters.categoryName}`);
   if (filters.creditCardName) parts.push(`Credit Card Filter: ${filters.creditCardName}`);
   if (filters.propertyName) parts.push(`Property/Asset Filter: ${filters.propertyName}`);
   if (filters.searchTerm) parts.push(`Search Term: "${filters.searchTerm}"`);
-  parts.push(`Total Matching Transactions Found: ${transactions.length}`);
+  parts.push(`Total Matching Transactions Found: ${aggregations.count} (${aggregations.expenseCount} expenses, ${aggregations.incomeCount} income)`);
 
-  if (transactions.length === 0) {
-    parts.push('RESULT: No matching transactions found in the user\'s Tenvi ledger for this timeframe/query.');
+  if (aggregations.count === 0) {
+    parts.push('RESULT: No matching income or expense transactions found in the user\'s Tenvi ledger for this timeframe/query.');
     parts.push('Instruction: Politely inform the user that no matching transactions were found for that timeframe or filter in their Tenvi records.');
     parts.push('======================================================================');
     return parts.join('\n');
   }
 
   // Summary Metrics
-  parts.push('\nAGGREGATED SUMMARY METRICS:');
-  parts.push(`• Total Expenses: ₱${aggregations.totalExpenses.toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
-  parts.push(`• Total Income: ₱${aggregations.totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
-  parts.push(`• Net Cashflow: ${aggregations.netCashflow >= 0 ? '+' : ''}₱${aggregations.netCashflow.toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
+  parts.push('\nAGGREGATED SUMMARY METRICS (excluding inter-vault transfers):');
+  parts.push(`• Total Expenses (Spending): ₱${aggregations.totalExpenses.toLocaleString('en-US', { minimumFractionDigits: 2 })} (${aggregations.expenseCount} transactions)`);
+  parts.push(`• Total Income: ₱${aggregations.totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })} (${aggregations.incomeCount} transactions)`);
+  if (aggregations.totalAssetIncome > 0) {
+    parts.push(`• Income from Registered Assets/Properties: ₱${aggregations.totalAssetIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
+  }
+  parts.push(`• Net Cashflow (Income - Expenses): ${aggregations.netCashflow >= 0 ? '+' : '-'}₱${Math.abs(aggregations.netCashflow).toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
   if (aggregations.averageExpense > 0) {
     parts.push(`• Average Expense: ₱${aggregations.averageExpense.toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
   }
@@ -683,23 +882,28 @@ function formatRagPromptContext({
       `• Highest Expense: ₱${aggregations.highestExpense.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ("${aggregations.highestExpense.note}" on ${aggregations.highestExpense.occurredOn} via ${aggregations.highestExpense.method})`
     );
   }
+  if (aggregations.highestIncome) {
+    parts.push(
+      `• Highest Income: ₱${aggregations.highestIncome.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ("${aggregations.highestIncome.note}" on ${aggregations.highestIncome.occurredOn} via ${aggregations.highestIncome.method})`
+    );
+  }
 
   if (aggregations.categoryBreakdown.length > 0) {
     parts.push('\nBREAKDOWN BY CATEGORY:');
-    for (const cat of aggregations.categoryBreakdown.slice(0, 8)) {
-      parts.push(`• ${cat.name}: ₱${cat.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} (${cat.count} transactions, ${cat.percentage}%)`);
+    for (const cat of aggregations.categoryBreakdown.slice(0, 10)) {
+      parts.push(`• [${cat.kind === 'income' ? 'INCOME' : 'EXPENSE'}] ${cat.name}: ₱${cat.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} (${cat.count} transactions, ${cat.percentage}%)`);
     }
   }
 
   if (aggregations.paymentMethodBreakdown.length > 0) {
     parts.push('\nBREAKDOWN BY PAYMENT METHOD:');
-    for (const m of aggregations.paymentMethodBreakdown.slice(0, 5)) {
+    for (const m of aggregations.paymentMethodBreakdown.slice(0, 6)) {
       parts.push(`• ${m.method}: ₱${m.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} (${m.count} transactions)`);
     }
   }
 
-  // Itemized transactions list (top 25)
-  const itemsToShow = transactions.slice(0, 25);
+  // Itemized transactions list (top 25 non-transfer records)
+  const itemsToShow = transactions.filter((t) => t.kind !== 'transfer').slice(0, 25);
   parts.push(`\nMATCHING LEDGER TRANSACTIONS (Showing top ${itemsToShow.length} records, sorted by date):`);
   itemsToShow.forEach((t, i) => {
     const paymentLabel = t.cardName ? `Card: ${t.cardName}` : `Method: ${t.paymentMethod}`;
@@ -719,8 +923,13 @@ function createEmptyAggregations(): RagAggregations {
     totalIncome: 0,
     netCashflow: 0,
     count: 0,
+    expenseCount: 0,
+    incomeCount: 0,
+    transferCount: 0,
+    totalAssetIncome: 0,
     averageExpense: 0,
     highestExpense: null,
+    highestIncome: null,
     categoryBreakdown: [],
     paymentMethodBreakdown: [],
   };
